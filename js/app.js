@@ -7,7 +7,7 @@ const ls = { get(k) { try { return localStorage.getItem(k); } catch { return nul
 const charOf = id => CHARS.find(c => c.id === id);
 const opts = (rows, sel) => rows.map(([v, t]) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(t)}</option>`).join('');
 
-let items = [], txs = [], calc = Engine.compute([]), hide = ls.get('hide') === '1';
+let items = [], txs = [], lib = [], libMap = new Map(), calc = Engine.compute([]), hide = ls.get('hide') === '1';
 let unit = '', shown = 120, rshown = 100, qn = {}, qunit = '', editing = null, detailId = null, busy = false, backup = null;
 const itemOf = id => items.find(i => i.id === id);
 const inv = id => calc.items[id] || { got: 0, held: 0, cost: 0, unknown: 0, lots: [] };
@@ -80,7 +80,8 @@ async function commit(ops) {
   await load();
 }
 async function load() {
-  [items, txs] = await Promise.all([Store.all('items'), Store.all('txs')]);
+  [items, txs, lib] = await Promise.all([Store.all('items'), Store.all('txs'), Store.all('lib')]);
+  libMap = new Map(lib.map(r => [r.id, r]));
   calc = Engine.compute(txs); render();
 }
 async function guard(btn, errEl, fn) {
@@ -133,7 +134,26 @@ const sortedItems = () => [...items].sort((a, b) => (a.series || '').localeCompa
 function openForm(kind, a = {}) {
   editing = { kind, a };
   const f = $('form'), end = (s, del) => `<p class="err" id="e" role="alert"></p><div class="acts"><button class="main" id="ok">${s}</button>${del ? '<button type="button" class="del" id="del">刪除這筆</button>' : ''}<button type="button" id="no">取消</button></div>`;
-  if (kind === 'face') {
+  if (kind === 'lib') {
+    const c = a.cell, base = c && !c.own;
+    f.innerHTML = `<form><h2>${c ? '修改圖庫資料' : '新增周邊到圖庫'}</h2><div class="fields"><label class="wide">名稱<input id="l-name" value="${esc(c?.name)}" placeholder="例如：vol.32 A 新活動" required></label>
+      ${base ? '' : catFields(a.cat)}${c?.own ? `<label>角色<select id="l-char">${opts(CHARS.map(x => [x.id, x.name]), c.char)}</select></label>` : ''}
+      <div class="wide photo"><div class="pic" id="i-prev">${c ? cellPic(c) : ''}</div><div><label>圖片（可直接貼上或拖進來）<input id="i-photo" type="file" accept="image/*"></label><button type="button" id="i-paste">貼上圖片</button></div></div>
+      ${base ? '' : `<label class="wide">商品連結（可不填）<input id="l-url" type="url" value="${esc(c?.url)}" placeholder="https://"></label>`}
+      ${c ? '' : `<fieldset class="wide"><legend>角色（選幾位就建立幾款）</legend>${charPick(a.char ? [a.char] : [])}</fieldset>`}</div>
+      ${c ? '' : '<p class="dim">有整套的圖？<a href="#crop" id="l-crop">用整套圖一次建立所有角色</a></p>'}
+      ${end(c ? '儲存' : '新增到圖庫')}${c ? `<div class="acts">${base && c.edited ? '<button type="button" id="l-reset">改回原本的內容</button>' : ''}<button type="button" class="del" id="l-del">從圖庫刪除</button></div>` : ''}</form>`;
+    if ($('l-crop')) $('l-crop').onclick = () => { cropTo = '@new'; f.close(); };
+    if (c) $('l-del').onclick = () => guard($('l-del'), $('e'), () => delLib(c));
+    if ($('l-reset')) $('l-reset').onclick = () => guard($('l-reset'), $('e'), () => resetLib(c));
+  } else if (kind === 'cat') {
+    const c = libMap.get(a.id);
+    f.innerHTML = `<form><h2>修改類別</h2><div class="fields"><label>類別名稱<input id="k-name" value="${esc(c.name)}"></label><label>種類<input id="k-type" list="dl-type" value="${esc(c.type)}"></label></div>${end('儲存')}<button type="button" class="del" id="k-del">刪除類別</button></form>`;
+    $('k-del').onclick = () => guard($('k-del'), $('e'), async () => {
+      if (lib.some(r => r.own && r.cat === c.id)) throw new Error('這個類別裡還有周邊，請先把它們移到別的類別或刪除。');
+      await commit([['del', 'lib', c.id]]); f.close(); toast('已刪除類別', () => commit([['put', 'lib', c]]).catch(e => toast(e.message)));
+    });
+  } else if (kind === 'face') {
     const c = charOf(a.char), [no, title] = CARDS[CHARS.indexOf(c)], own = items.filter(i => i.photo && i.chars?.includes(c.id));
     f.innerHTML = `<form><h2>${esc(c.name)}的角色圖</h2><div class="photo"><div class="pic" id="i-prev">${faceHtml(c)}</div><div><label>圖片（可直接貼上或拖進來）<input id="i-photo" type="file" accept="image/*"></label><button type="button" id="i-paste">貼上圖片</button></div></div>
       <p>遊戲裡的預設卡面是一星「${esc(title)}」。可以在<a href="https://sekai.best/card/${no}" target="_blank" rel="noopener noreferrer">卡片頁</a>找到，或用自己的遊戲截圖。</p>
@@ -195,11 +215,11 @@ function openForm(kind, a = {}) {
   }
   const form = f.querySelector('form');
   newPhoto = null;
-  if (a.cell) {
-    $('t-pic').append(cellCanvas(a.sheet.im, a.cell, 400));
+  if (kind === 'in' && a.cell) {
+    $('t-pic').innerHTML = cellPic(a.cell); fillPics($('t-pic'));
     $('wish').onclick = () => guard($('wish'), $('e'), async () => { const x = await cellItem(a.sheet, a.cell, val('t-name') || cellName(a.sheet, a.cell)); await commit(x.ops); keepSafe(); f.close(); toast('已標為未入手'); });
   }
-  if (kind === 'item' || kind === 'face') {
+  if (kind === 'item' || kind === 'face' || kind === 'lib') {
     fillPics(f);
     $('i-photo').onchange = () => usePhoto($('i-photo').files[0]);
     $('i-paste').onclick = () => readClip().then(usePhoto).catch(e => $('e').textContent = e.message);
@@ -209,6 +229,12 @@ function openForm(kind, a = {}) {
   form.oninput = () => syncForm(kind); syncForm(kind);
   form.onsubmit = e => { e.preventDefault(); guard($('ok'), $('e'), async () => {
     if (kind === 'item') return saveItem(a);
+    if (kind === 'lib') return saveLib(a);
+    if (kind === 'cat') {
+      const name = val('k-name'); if (!name) throw new Error('請填類別名稱。');
+      if (cats().some(c => c.name === name && c.id !== a.id)) throw new Error('已經有同名的類別。');
+      sheet = null; await commit([['put', 'lib', { ...libMap.get(a.id), name, type: val('k-type') || '其他' }]]); f.close(); toast('已儲存'); return;
+    }
     if (kind !== 'face') return saveTx(kind, a);
     if (!newPhoto) throw new Error('請先選擇或貼上圖片。');
     await setFaces([[a.char, newPhoto]]); f.close(); toast('已更換角色圖');
@@ -223,6 +249,7 @@ function openForm(kind, a = {}) {
   f.scrollTop = 0;
 }
 function syncForm(kind) {
+  if ($('l-cat')) $('form').querySelectorAll('[data-newcat]').forEach(e => e.hidden = val('l-cat') !== '+');
   if ($('t-ratewrap')) $('t-ratewrap').hidden = val('t-cur') !== 'JPY';
   if (kind === 'out') $('sellbox').hidden = val('t-way') !== 'sell';
   if (kind === 'swap') { $('newbox').hidden = val('t-initem') !== '+'; $('t-cashwrap').hidden = val('t-dir') === '0'; }
@@ -391,92 +418,103 @@ $('qform').onsubmit = e => { e.preventDefault(); guard($('q-save'), $('q-err'), 
   toast(`已登錄 ${rows.length} 款，取得 ${qtys.reduce((a, b) => a + b, 0)} 件`);
 }); };
 
-/* ---------- 圖庫來源 ---------- */
-const netErr = '載入不到圖片，請確認網路後再試一次。來源網站也可能暫時無法使用。';
-let src = null, srcWait = null;
-const getSrc = () => srcWait ||= (async () => {
-  try {
-    const r = await fetch(SOURCE + 'config.json'); if (!r.ok) throw 0;
-    const json = await r.json(); if (!Array.isArray(json.series) || !json.images) throw 0;
-    Store.write([['put', 'cache', { id: 'config', json, at: Date.now() }]], true).catch(() => {});
-    return src = json;
-  } catch {
-    const c = await Store.get('cache', 'config').catch(() => null);
-    if (c) return src = c.json;
-    srcWait = null; throw new Error(netErr);
+/* ---------- 圖庫 ---------- */
+// 內建圖庫在 library 資料夾（唯讀）；使用者的修改存在 lib：
+//   {id: 內建編號, name?, photo?, del?} 修改或刪除內建款式、{id, own, char, cat, name, photo?, url} 自己新增的款式、{id, kind: 'cat', name, type} 自訂類別
+const BASE = self.LIB || { cats: [], items: {} };
+const cats = () => [...BASE.cats.map(([id, name]) => ({ id, name, type: SOURCE_TYPES.find(([p]) => id.startsWith(p))?.[1] || '其他' })), ...lib.filter(r => r.kind === 'cat').sort((a, b) => a.at - b.at)];
+const catOf = id => cats().find(c => c.id === id);
+const packs = new Map();
+self.LIBPACK = (key, rows) => packs.get(key)?.ok(rows);
+function getPack(key) { // 用 script 載入，直接開啟檔案時也能讀
+  let p = packs.get(key);
+  if (!p) {
+    p = {}; p.wait = new Promise((ok, no) => {
+      const e = document.createElement('script'); p.ok = ok; e.src = `library/${key}.js`;
+      e.onload = () => e.remove(); e.onerror = () => { e.remove(); packs.delete(key); no(new Error('讀不到圖庫圖片。請確認 library 資料夾和這個檔案放在同一個資料夾裡。')); };
+      document.head.append(e);
+    });
   }
-})();
-const srcEntry = (ch, cat) => { const k = Object.keys(src.images).find(k => k.replace(/^\d+_/, '') === ch); return k && src.images[k][cat]; };
-const okPath = p => typeof p === 'string' && /^images\/[\w./-]+$/.test(p) && !p.includes('..');
-// 看過的整理圖留最近 40 張；7 天內直接用，過期才重新下載，離線時用舊的
-async function getSheet(path, progress) {
-  const old = await Store.get('cache', path).catch(() => null);
-  if (old && Date.now() - old.at < 7 * 864e5) return old.blob;
-  try {
-    const r = await fetch(SOURCE + path);
-    if (r.status === 404) throw new Error('404');
-    if (!r.ok) throw 0;
-    const size = +r.headers.get('content-length'), rd = r.body.getReader(), parts = []; let got = 0;
-    for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; progress?.(`${(got / 1e6).toFixed(1)}${size ? ' / ' + (size / 1e6).toFixed(1) : ''} MB`); }
-    return new Blob(parts, { type: 'image/png' });
-  } catch (e) {
-    if (e?.message === '404') throw new Error('圖庫裡還沒有這個類別的圖。');
-    if (old) return old.blob;
-    throw new Error(netErr);
+  packs.delete(key); packs.set(key, p); // 只留最近看過的幾包，避免佔用太多記憶體
+  if (packs.size > 12) packs.delete(packs.keys().next().value);
+  return p.wait;
+}
+function entries(ch, cat, rows = []) {
+  const base = (BASE.items[ch]?.[cat] || []).map(([h, name], k) => { const id = `${ch}/${cat}/${h}`, o = libMap.get(id), x = rows[k]; return { id, k, name: o?.name || name, base: name, photo: o?.photo, edited: !!o, del: o?.del, url: '', pic: x && 'data:image/webp;base64,' + x[1], sig: x && Array.from(atob(x[0]), c => c.charCodeAt(0)) }; });
+  return [...base.filter(e => !e.del), ...lib.filter(r => r.own && r.char === ch && r.cat === cat).sort((a, b) => a.at - b.at).map(r => ({ ...r, k: -1 }))];
+}
+const cellPic = c => c.photo ? `<img data-ph="${esc(c.photo)}" alt="">` : c.pic ? `<img src="${c.pic}" alt="" decoding="async">` : art([sheet?.char], sheet?.type);
+const cellBlob = async c => c.photo ? (await Store.get('photos', c.photo))?.blob : c.pic ? fromData(c.pic) : null;
+const catFields = sel => `<label>類別<select id="l-cat">${opts([...cats().map(c => [c.id, c.name]), ['+', '＋ 建立新類別']], sel)}</select></label>
+  <label data-newcat>新類別名稱<input id="l-catname" placeholder="例如：六週年徽章"></label><label data-newcat>種類<input id="l-cattype" list="dl-type" value="徽章"></label>`;
+function catF(p, ops) { // 讀類別欄位，需要時建立新類別
+  const v = val(p + 'cat'); if (v !== '+') { if (!v) throw new Error('請選類別。'); return v; }
+  const name = val(p + 'catname'), type = val(p + 'cattype') || '其他'; if (!name) throw new Error('請填新類別名稱。');
+  const old = cats().find(c => c.name === name); if (old) return old.id;
+  const id = 'cat-' + uid(); ops.push(['put', 'lib', { id, kind: 'cat', name, type, at: Date.now() }]); return id;
+}
+const linked = c => items.filter(i => i.src?.lib === c.id || i === c.item || i.id === c.item?.id);
+async function saveLib(a) {
+  const c = a.cell, name = val('l-name'), url = val('l-url'), ops = [];
+  if (!name) throw new Error('請填名稱。');
+  if (url && !/^https?:\/\//.test(url)) throw new Error('商品連結要以 https:// 開頭。');
+  const addPhoto = blob => { const id = uid(); ops.push(['put', 'photos', { id, blob }]); return id; };
+  if (c && !c.own) {
+    const row = { ...libMap.get(c.id), id: c.id, name };
+    if (newPhoto) { if (row.photo) ops.push(['del', 'photos', row.photo]); row.photo = addPhoto(newPhoto); }
+    ops.push(['put', 'lib', row]);
+  } else {
+    const to = catF('l-', ops);
+    if (c) {
+      const ch = val('l-char'), row = { ...libMap.get(c.id), name, url, cat: to, char: ch };
+      if (newPhoto) { if (row.photo) ops.push(['del', 'photos', row.photo]); row.photo = addPhoto(newPhoto); }
+      ops.push(['put', 'lib', row], ...linked(c).map(i => ['put', 'items', { ...i, chars: [ch], src: { ...i.src, key: `${ch}/${to}/` } }]));
+    } else {
+      const chs = [...document.querySelectorAll('[name=chars]:checked')].map(e => e.value); if (!chs.length) throw new Error('請至少選一位角色。');
+      const dup = chs.find(ch => entries(ch, to).some(e => e.name === name)); if (dup) throw new Error(`${charOf(dup).name}在這一類已經有「${name}」，請換一個名稱。`);
+      chs.forEach((ch, k) => ops.push(['put', 'lib', { id: uid(), own: true, char: ch, cat: to, name, url, at: Date.now() + k, ...(newPhoto && { photo: addPhoto(newPhoto) }) }]));
+      cat = to; ls.set('cat', to);
+      if (!chs.includes(cur) || !location.hash.startsWith('#c-')) location.hash = 'c-' + chs[0];
+    }
   }
+  sheet = null; await commit(ops); keepSafe(); $('form').close(); toast(c ? '已更新圖庫' : '已新增到圖庫，點它就能登錄');
 }
-async function saveSheet(path, blob) {
-  try {
-    await Store.write([['put', 'cache', { id: path, blob, at: Date.now() }]], true);
-    const all = (await Store.all('cache')).filter(c => c.id.startsWith('images/')).sort((a, b) => b.at - a.at).slice(40);
-    if (all.length) await Store.write(all.map(c => ['del', 'cache', c.id]), true);
-  } catch {}
+async function delLib(c) {
+  if (linked(c).length) throw new Error('你已經登錄過這款周邊，請先到收藏裡刪除那個品項。');
+  const old = libMap.get(c.id), ph = c.own && c.photo && await Store.get('photos', c.photo);
+  const ops = c.own ? [['del', 'lib', c.id], ...(c.photo ? [['del', 'photos', c.photo]] : [])] : [['put', 'lib', { ...old, id: c.id, del: true }]];
+  sheet = null; await commit(ops); $('form').close();
+  toast('已從圖庫刪除', () => { sheet = null; commit(old ? [['put', 'lib', old], ...(ph ? [['put', 'photos', ph]] : [])] : [['del', 'lib', c.id]]).catch(e => toast(e.message)); });
 }
-async function readSheet(blob) {
-  const u = URL.createObjectURL(blob);
-  try {
-    const im = new Image(); im.src = u; await im.decode();
-    const c = document.createElement('canvas'), W = c.width = im.naturalWidth, H = c.height = im.naturalHeight, g = c.getContext('2d', { willReadFrequently: true });
-    g.drawImage(im, 0, 0); return { im: c, cells: Sheet.findCells(g.getImageData(0, 0, W, H).data, W, H) };
-  } catch { throw new Error('這張圖讀不出來，請再試一次。'); } finally { URL.revokeObjectURL(u); }
+async function resetLib(c) { // 內建款式改回原本的名稱與圖片
+  const o = libMap.get(c.id); sheet = null; await commit([['del', 'lib', c.id], ...(o?.photo ? [['del', 'photos', o.photo]] : [])]); $('form').close(); toast('已改回原本的內容');
 }
-// 把圖片和下方的文字說明畫在一起
-function cellCanvas(im, c, max = 700, caps = c.caps) {
-  const W = c.w, hs = caps.map(p => p.h * Math.min(1, W / p.w)), H = c.h + hs.reduce((a, b) => a + b, 0), k = Math.min(2, max / Math.max(W, H));
-  const v = document.createElement('canvas'); v.width = Math.round(W * k); v.height = Math.round(H * k);
-  const g = v.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, v.width, v.height); g.scale(k, k); g.imageSmoothingQuality = 'high';
-  g.drawImage(im, c.x, c.y, c.w, c.h, 0, 0, c.w, c.h);
-  let y = c.h; caps.forEach((p, i) => { const s = hs[i] / p.h; g.drawImage(im, p.x, p.y, p.w, p.h, (W - p.w * s) / 2, y, p.w * s, hs[i]); y += hs[i]; });
-  return v;
+function renderTools() {
+  const total = CHARS.reduce((n, c) => n + Object.values(BASE.items[c.id] || {}).reduce((a, x) => a + x.length, 0), 0), own = lib.filter(r => r.own), mine = lib.filter(r => r.kind === 'cat'), gone = lib.filter(r => r.del);
+  $('lib-n').textContent = `內建 ${total.toLocaleString('en-US')} 款，自己新增 ${own.length} 款${gone.length ? `，已刪除 ${gone.length} 款` : ''}。`;
+  $('lib-cats').innerHTML = mine.map(c => `<button type="button" class="rec" data-cat-edit="${esc(c.id)}"><b>${esc(c.name)}</b><span class="amt">${own.filter(r => r.cat === c.id).length} 款</span><small>${esc(c.type)}</small></button>`).join('');
+  $('lib-gone').innerHTML = gone.length ? '<h4>已刪除的內建周邊</h4>' + gone.map(r => { const [ch, ct, h] = r.id.split('/'); return `<div class="rec"><b>${esc(charOf(ch)?.name)}　${esc(r.name || BASE.items[ch]?.[ct]?.find(x => x[0] === h)?.[1] || '')}</b><small>${esc(catOf(ct)?.name)}</small><button type="button" data-back="${esc(r.id)}">恢復</button></div>`; }).join('') : '';
 }
-const toJpeg = cv => new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('圖片處理失敗，請再試一次。')), 'image/jpeg', .88));
+$('lib-cats').onclick = e => { const b = e.target.closest('[data-cat-edit]'); if (b) openForm('cat', { id: b.dataset.catEdit }); };
+$('lib-gone').onclick = e => { const b = e.target.closest('[data-back]'); if (!b) return; const { del, ...o } = libMap.get(b.dataset.back); commit([o.name || o.photo ? ['put', 'lib', o] : ['del', 'lib', o.id]]).then(() => { sheet = null; toast('已恢復'); }).catch(x => toast(x.message)); };
+$('b-lib').onclick = () => openForm('lib', { char: cur, cat });
 
 /* ---------- 角色圖片 ---------- */
-// 自己換的圖存在 photos 的 face-角色（會備份）；預設的趴娃圖存在 cache
-const faces = new Map(); let faceRun = 0; const faceQ = [];
+// 自己換的圖存在 photos 的 face-角色（會備份）；預設圖由個人版檔案附上（FACE_PACK）
+const faces = new Map(); 
 const faceHtml = c => `<span class="face" data-face="${c.id}" style="--c:${c.color}">${art([c.id], '徽章')}</span>`;
-const slot = fn => new Promise((ok, no) => { const go = () => { faceRun++; fn().then(ok, no).finally(() => { faceRun--; faceQ.shift()?.(); }); }; faceRun < 4 ? go() : faceQ.push(go); });
 async function findFace(id) {
-  const own = await Store.get('photos', 'face-' + id); if (own) return { blob: own.blob, own: true };
-  const c = await Store.get('cache', 'face-' + id); if (c) return { blob: c.blob };
-  await getSrc();
-  const e = srcEntry(id, FACE_CAT), subs = e && typeof e === 'object', isVs = charOf(id).unit === 'vs', path = subs ? (isVs && e.vs) || e.base : e;
-  if (!okPath(path)) throw 0;
-  return slot(async () => {
-    const s = await readSheet(await getSheet(path)), cell = s.cells[isVs && subs && e.vs ? 0 : 1] || s.cells[0]; if (!cell) throw 0;
-    const blob = await toJpeg(cellCanvas(s.im, cell, 320, []));
-    await Store.write([['put', 'cache', { id: 'face-' + id, blob, at: Date.now() }]], true).catch(() => {});
-    return { blob };
-  });
+  const own = await Store.get('photos', 'face-' + id); if (own) return { blob: own.blob };
+  if (self.FACE_PACK?.[id]) return { blob: fromData(FACE_PACK[id]) }; throw 0;
 }
 function getFace(id) {
-  if (!faces.has(id)) faces.set(id, findFace(id).then(f => ({ own: f.own, url: URL.createObjectURL(f.blob) })).catch(() => { setTimeout(() => faces.delete(id), 15000); return null; }));
+  if (!faces.has(id)) faces.set(id, findFace(id).then(f => URL.createObjectURL(f.blob)).catch(() => null));
   return faces.get(id);
 }
 function fillFaces(root) {
   root.querySelectorAll('.face').forEach(async e => {
-    const f = await getFace(e.dataset.face); if (!f || !e.isConnected) return;
-    const im = new Image(); im.src = f.url; im.alt = ''; e.classList.toggle('own', !!f.own); e.replaceChildren(im);
+    const u = await getFace(e.dataset.face); if (!u || !e.isConnected) return;
+    const im = new Image(); im.src = u; im.alt = ''; e.classList.add('own'); e.replaceChildren(im);
   });
 }
 async function setFaces(list) { // [[角色, blob 或 null]]，null 代表改回預設
@@ -511,101 +549,89 @@ function renderHome() {
   $('wall').querySelectorAll('[data-held]').forEach(e => { const n = heldOf(e.dataset.held); e.textContent = n ? `${n} 件` : '尚無收藏'; });
   fillFaces($('wall'));
 }
-let cur = null, cat = ls.get('cat') || 'glitter-event', sub = '', sheet = null, batch = false, seq = 0;
-const typeOf = id => SOURCE_TYPES.find(([p]) => id.startsWith(p))?.[1] || '其他';
-const keyOf = () => [cur, cat, sub].join('/');
+let cur = null, cat = ls.get('cat') || 'glitter-event', sheet = null, mode = '', seq = 0;
+const keyOf = () => `${cur}/${cat}/`;
 const chip = (attr, id, on, text, n) => `<button type="button" data-${attr}="${esc(id)}" aria-pressed="${on}">${esc(text)}${n ? `<em>${n}</em>` : ''}</button>`;
+// 不屬於任何圖庫類別的收藏，另外列在角色頁下方
+const isLoose = i => !i.src || !!i.src.key.split('/')[2] || !catOf(i.src.key.split('/')[1]);
 function renderChar(id) {
-  if (cur !== id) { cur = id; sub = ''; sheet = null; seq++; }
+  if (cur !== id) { cur = id; sheet = null; seq++; }
   const c = charOf(id), mine = items.filter(i => i.chars?.includes(id));
   $('strip').innerHTML = CHARS.map(x => `<a href="#c-${x.id}" aria-label="${esc(x.name)}"${x.id === id ? ' aria-current="page"' : ''}>${faceHtml(x)}</a>`).join('');
   const at = $('strip').querySelector('[aria-current]'); $('strip').scrollLeft = at.offsetLeft - $('strip').clientWidth / 2 + 28;
   $('chead').innerHTML = `${faceHtml(c)}<div><h2>${esc(c.name)}</h2><p>${esc(UNITS.find(u => u.id === c.unit).name)}</p><p><b>持有 ${heldOf(id)} 件</b>，共 ${mine.filter(i => inv(i.id).held).length} 款</p><button type="button" id="c-face">換角色圖</button></div>`;
   $('chead').style.setProperty('--u', c.color); $('c-face').onclick = () => openForm('face', { char: id });
-  const extra = mine.filter(i => !i.src).sort((a, b) => b.at - a.at);
-  $('c-own').innerHTML = extra.length ? `<h3 id="own-h" tabindex="-1">自己補的周邊</h3><div class="cards">${extra.map(card).join('')}</div>` : '';
+  const extra = mine.filter(isLoose).sort((a, b) => b.at - a.at);
+  $('c-own').innerHTML = extra.length ? `<h3 id="own-h" tabindex="-1">其他收藏</h3><div class="cards">${extra.map(card).join('')}</div>` : '';
   fillFaces($('v-char')); fillPics($('c-own')); renderCats();
   if (sheet?.key === keyOf()) { findMatch(); findGrid(); } else if (!$('s-msg').dataset.busy || $('s-msg').dataset.busy !== keyOf()) loadChar();
 }
 function renderCats() {
-  if (!src) return;
-  const list = [...src.series].sort((a, b) => a.order - b.order), mine = items.filter(i => i.src?.key.startsWith(cur + '/') && inv(i.id).held);
+  const list = cats(), mine = items.filter(i => i.src?.key.startsWith(cur + '/') && inv(i.id).held); if (!list.length) return;
   if (!list.some(s => s.id === cat)) cat = list[0].id;
-  const n = f => mine.filter(i => f(i.src.key.split('/')[1])).reduce((s, i) => s + inv(i.id).held, 0), t = typeOf(cat), own = items.filter(i => !i.src && i.chars?.includes(cur)).length;
-  $('s-types').innerHTML = [...new Set(list.map(s => typeOf(s.id)))].map(x => chip('type', x, x === t, x, n(k => typeOf(k) === x))).join('') + (own ? `<button type="button" data-own-jump>自己補的<em>${own}</em></button>` : '');
-  $('s-cats').innerHTML = list.filter(s => typeOf(s.id) === t).map(s => chip('cat', s.id, s.id === cat, s.name, n(k => k === s.id))).join('');
-  const e = srcEntry(cur, cat), names = Object.fromEntries((list.find(s => s.id === cat).subCategories?.options || []).map(o => [o.id, o.name]));
-  const subs = e && typeof e === 'object' ? Object.keys(e).filter(k => k !== 'base') : [];
-  $('s-subs').hidden = !subs.length; $('s-subs').innerHTML = subs.length ? chip('sub', '', !sub, '全部') + subs.map(k => chip('sub', k, k === sub, names[k] || k)).join('') : '';
+  const n = f => mine.filter(i => { const c = catOf(i.src.key.split('/')[1]); return c && f(c); }).reduce((s, i) => s + inv(i.id).held, 0), t = catOf(cat).type, own = items.filter(i => isLoose(i) && i.chars?.includes(cur)).length;
+  $('s-types').innerHTML = [...new Set(list.map(s => s.type))].map(x => chip('type', x, x === t, x, n(c => c.type === x))).join('') + (own ? `<button type="button" data-own-jump>其他收藏<em>${own}</em></button>` : '');
+  $('s-cats').innerHTML = list.filter(s => s.type === t).map(s => chip('cat', s.id, s.id === cat, s.name, n(c => c.id === s.id))).join('');
 }
-const pick = (c, s = '') => { cat = c; sub = s; ls.set('cat', c); renderCats(); loadChar(); };
-$('s-types').onclick = e => { if (e.target.closest('[data-own-jump]')) { $('own-h').scrollIntoView({ block: 'start' }); $('own-h').focus(); return; } const b = e.target.closest('[data-type]'); if (b) pick([...src.series].sort((a, b) => a.order - b.order).find(s => typeOf(s.id) === b.dataset.type).id); };
+const pick = c => { cat = c; ls.set('cat', c); renderCats(); loadChar(); };
+$('s-types').onclick = e => { if (e.target.closest('[data-own-jump]')) { $('own-h').scrollIntoView({ block: 'start' }); $('own-h').focus(); return; } const b = e.target.closest('[data-type]'); if (b) pick(cats().find(s => s.type === b.dataset.type).id); };
 $('s-cats').onclick = e => { const b = e.target.closest('[data-cat]'); if (b) pick(b.dataset.cat); };
-$('s-subs').onclick = e => { const b = e.target.closest('[data-sub]'); if (b) pick(cat, b.dataset.sub); };
 $('s-retry').onclick = () => loadChar();
 async function loadChar() {
   const me = ++seq, msg = $('s-msg'), live = () => me === seq;
-  sheet = null; $('s-grid').textContent = ''; $('s-err').textContent = ''; $('s-work').hidden = $('s-batch').hidden = $('s-retry').hidden = true;
+  sheet = null; $('s-grid').textContent = ''; $('s-err').textContent = ''; $('s-work').hidden = $('s-batch').hidden = $('s-edit').hidden = $('s-retry').hidden = true;
   msg.dataset.busy = keyOf(); msg.textContent = '正在載入圖片…';
   try {
-    await getSrc(); if (!live()) return;
-    renderCats(); msg.dataset.busy = keyOf();
-    const e = srcEntry(cur, cat), path = typeof e === 'string' ? e : e?.[sub || 'base'], key = keyOf();
-    if (!okPath(path)) throw new Error('圖庫裡還沒有這個類別的圖。');
-    const blob = await getSheet(path, t => { if (live()) msg.textContent = `正在載入圖片… ${t}`; }); if (!live()) return;
-    const s = await readSheet(blob); if (!live()) return;
-    if (!s.cells.length) throw new Error('這張圖裡認不出周邊，可能還沒有內容，或來源改了版面。');
-    const ser = src.series.find(x => x.id === cat);
-    sheet = { im: s.im, key, char: cur, catName: ser.name, subName: ser.subCategories?.options.find(o => o.id === sub)?.name || '', type: typeOf(cat), cells: s.cells.map((x, k) => ({ ...x, k, n: 0, sig: sigOf(s.im, x) })) };
-    saveSheet(path, blob); findMatch(); findGrid();
-  } catch (x) { if (live()) { msg.textContent = ''; $('s-err').textContent = x.message || netErr; $('s-retry').hidden = false; } }
+    const c = catOf(cat); if (!c) throw new Error('找不到圖庫。請確認 library 資料夾和這個檔案放在同一個資料夾裡，再重新開啟。');
+    const key = keyOf(), rows = BASE.items[cur]?.[cat]?.length ? await getPack(`${cur}/${cat}`) : []; if (!live()) return;
+    sheet = { key, char: cur, cat, catName: c.name, type: c.type }; sheet.cells = entries(cur, cat, rows).map(x => ({ ...x, n: 0 }));
+    findMatch(); findGrid();
+  } catch (x) { if (live()) { msg.textContent = ''; $('s-err').textContent = x.message; $('s-retry').hidden = false; } }
   if (live()) delete msg.dataset.busy;
 }
-// 8×8 灰階縮圖，用來認出已經登錄過的同一款
-function sigOf(im, c) {
-  const k = document.createElement('canvas'); k.width = k.height = 8; const g = k.getContext('2d', { willReadFrequently: true });
-  g.imageSmoothingQuality = 'high'; g.drawImage(im, c.x, c.y, c.w, c.h, 0, 0, 8, 8);
-  const d = g.getImageData(0, 0, 8, 8).data, o = []; for (let i = 0; i < 256; i += 4) o.push(Math.round((d[i] + d[i + 1] + d[i + 2]) / 3)); return o;
-}
+// 8×8 灰階縮圖，用來認出舊版登錄過的同一款
 const sigDiff = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / 64;
 function findMatch() {
-  const mine = items.filter(i => i.src?.key === sheet.key), used = new Set();
-  sheet.cells.forEach(c => c.item = null);
-  sheet.cells.forEach((c, k) => { const i = mine.find(i => i.src.k === k && sigDiff(i.src.sig, c.sig) < 6); if (i) { c.item = i; used.add(i.id); } });
-  sheet.cells.forEach(c => { if (c.item) return; const i = mine.find(i => !used.has(i.id) && sigDiff(i.src.sig, c.sig) < 2); if (i) { c.item = i; used.add(i.id); } });
+  const mine = items.filter(i => i.src?.key.startsWith(sheet.key)), old = mine.filter(i => !i.src.lib && i.src.sig), used = new Set();
+  const take = (c, i) => { if (i) { c.item = i; used.add(i.id); } };
+  sheet.cells.forEach(c => { c.item = null; take(c, mine.find(i => i.src.lib === c.id)); });
+  sheet.cells.forEach(c => { if (!c.item && c.sig) take(c, old.find(i => !used.has(i.id) && i.src.key === sheet.key && i.src.k === c.k && sigDiff(i.src.sig, c.sig) < 25)); });
+  for (const i of old) if (!used.has(i.id)) { const [c] = sheet.cells.filter(c => !c.item && c.sig).map(c => [c, sigDiff(i.src.sig, c.sig)]).sort((a, b) => a[1] - b[1]).find(x => x[1] < 16) || []; if (c) take(c, i); }
 }
 function findGrid() {
-  const have = sheet.cells.filter(c => c.item && inv(c.item.id).held).length;
-  $('s-msg').textContent = `${sheet.catName}：${sheet.cells.length} 款中有 ${have} 款。${batch ? '點 ＋ 標出件數，最後一起存。' : '點一款來登錄。'}`;
-  $('s-batch').hidden = false; $('s-batch').setAttribute('aria-pressed', batch); $('s-batch').textContent = batch ? '改回單款登錄' : '一次登錄多款'; $('s-work').hidden = !batch;
+  const have = sheet.cells.filter(c => c.item && inv(c.item.id).held).length, batch = mode === 'batch', edit = mode === 'edit';
+  $('s-msg').textContent = !sheet.cells.length ? '這一類還沒有周邊，可以自己新增。' : `${sheet.catName}：${sheet.cells.length} 款中有 ${have} 款。${batch ? '點 ＋ 標出件數，最後一起存。' : edit ? '點一款來修改或刪除圖庫資料。' : '點一款來登錄。'}`;
+  for (const [id, on, a, b] of [['s-batch', batch, '一次登錄多款', '改回單款登錄'], ['s-edit', edit, '管理圖庫', '結束管理']]) { $(id).hidden = false; $(id).setAttribute('aria-pressed', on); $(id).textContent = on ? b : a; }
+  $('s-work').hidden = !batch;
   if (batch && !val('s-date') && !$('s-date').dataset.set) { $('s-date').value = today(); $('s-date').dataset.set = 1; }
   $('s-grid').innerHTML = sheet.cells.map((c, k) => {
-    const h = c.item ? inv(c.item.id) : null, tag = h ? `<span class="n">${h.held ? '×' + h.held : h.got ? '曾擁有' : '未入手'}</span>` : '', name = c.item ? c.item.name : `第 ${k + 1} 款`;
-    return batch ? `<div class="q s${c.n ? ' on' : ''}"><div class="cv"></div>${tag}<div class="step"><button type="button" data-k="${k}" data-d="-1" aria-label="${esc(name)} 減一">−</button><output>${c.n}</output><button type="button" data-k="${k}" data-d="1" aria-label="${esc(name)} 加一">＋</button></div></div>`
-      : `<button type="button" class="s tile${h?.held ? ' on' : ''}" data-cell="${k}" aria-label="${esc(name)}${h?.held ? `，持有 ${h.held} 件` : '，登錄'}"><span class="cv"></span>${tag}</button>`;
-  }).join('');
-  $('s-grid').querySelectorAll('.cv').forEach((e, k) => e.append(sheet.cells[k].thumb ||= cellCanvas(sheet.im, sheet.cells[k], 280)));
-  findSum();
+    const h = c.item ? inv(c.item.id) : null, tag = h ? `<span class="n">${h.held ? '×' + h.held : h.got ? '曾擁有' : '未入手'}</span>` : '', name = c.name, box = `<span class="cv">${cellPic(c)}</span><b>${esc(name)}</b>${tag}`;
+    return batch ? `<div class="q s${c.n ? ' on' : ''}">${box}<div class="step"><button type="button" data-k="${k}" data-d="-1" aria-label="${esc(name)} 減一">−</button><output>${c.n}</output><button type="button" data-k="${k}" data-d="1" aria-label="${esc(name)} 加一">＋</button></div></div>`
+      : `<button type="button" class="s tile${h?.held ? ' on' : ''}" data-cell="${k}" aria-label="${esc(name)}${edit ? '，修改' : h?.held ? `，持有 ${h.held} 件` : '，登錄'}">${box}</button>`;
+  }).join('') + (batch ? '' : '<button type="button" class="s tile add" data-add><span class="cv">＋</span><b>新增周邊</b></button>');
+  fillPics($('s-grid')); findSum();
 }
 const findSum = () => { const n = sheet.cells.reduce((s, c) => s + c.n, 0); $('s-save').textContent = n ? `存進收藏（${n} 件）` : '存進收藏'; };
-$('s-batch').onclick = () => { batch = !batch; sheet.cells.forEach(c => c.n = 0); findGrid(); };
+const setMode = m => { mode = mode === m ? '' : m; sheet.cells.forEach(c => c.n = 0); findGrid(); };
+$('s-batch').onclick = () => setMode('batch'); $('s-edit').onclick = () => setMode('edit');
 $('s-grid').onclick = e => {
   const t = e.target.closest('[data-cell]'), b = e.target.closest('[data-k]');
-  if (t) { const c = sheet.cells[t.dataset.cell]; c.item ? openDetail(c.item.id) : openForm('in', { sheet, cell: c }); }
+  if (e.target.closest('[data-add]')) return openForm('lib', { char: cur, cat });
+  if (t) { const c = sheet.cells[t.dataset.cell]; mode === 'edit' ? openForm('lib', { cell: c, char: cur, cat }) : c.item ? openDetail(c.item.id) : openForm('in', { sheet, cell: c }); }
   if (!b) return;
   const c = sheet.cells[b.dataset.k], box = b.closest('.q'); c.n = Math.max(0, c.n + +b.dataset.d);
   box.querySelector('output').textContent = c.n; box.classList.toggle('on', c.n > 0); findSum();
 };
-const cellName = (s, c) => `${s.catName} ${charOf(s.char).name} ${c.k + 1}`;
+const cellName = (s, c) => `${s.catName} ${c.name} ${charOf(s.char).name}`;
 async function cellItem(s, c, name, at = Date.now()) { // 圖庫的一款變成一個品項
-  const ph = uid(), row = { id: uid(), at, name, type: s.type, series: s.catName + (s.subName ? ' ' + s.subName : ''), chars: [s.char], keep: 1, loc: '', note: '', url: '', photo: ph, src: { key: s.key, k: c.k, sig: c.sig } };
-  return { row, ops: [['put', 'photos', { id: ph, blob: await toJpeg(cellCanvas(s.im, c)) }], ['put', 'items', row]] };
+  const blob = await cellBlob(c), ph = blob && uid(), row = { id: uid(), at, name, type: s.type, series: s.catName, chars: [s.char], keep: 1, loc: '', note: '', url: c.url || '', src: { key: s.key, lib: c.id }, ...(ph && { photo: ph }) };
+  return { row, ops: [...(ph ? [['put', 'photos', { id: ph, blob }]] : []), ['put', 'items', row]] };
 }
 $('s-save').onclick = () => guard($('s-save'), $('s-err'), async () => {
   const s = sheet, all = $('s-all').checked, use = s.cells.filter(c => c.n || (all && !c.item)), got = use.filter(c => c.n), at = Date.now(), ops = [], ids = new Map();
   if (!use.length) throw new Error('請先點 ＋ 選擇你有的款式。');
   const totals = Engine.split(numF('s-total', '金額'), got.map(c => c.n));
-  for (const c of use) { if (c.item) { ids.set(c, c.item.id); continue; } const x = await cellItem(s, c, cellName(s, c), at - c.k); ids.set(c, x.row.id); ops.push(...x.ops); }
+  for (const c of use) { if (c.item) { ids.set(c, c.item.id); continue; } const x = await cellItem(s, c, cellName(s, c), at - s.cells.indexOf(c)); ids.set(c, x.row.id); ops.push(...x.ops); }
   got.forEach((c, i) => ops.push(['put', 'txs', { id: uid(), at: at + i, k: 'in', way: 'buy', item: ids.get(c), qty: c.n, date: val('s-date'), total: totals[i], cur: 'TWD', rate: null, fee: null, party: val('s-party'), cond: CONDS[0], note: '' }]));
   const n = got.reduce((a, c) => a + c.n, 0);
   await commit(ops); keepSafe(); s.cells.forEach(c => c.n = 0); $('s-total').value = ''; if (sheet === s) findGrid();
@@ -667,26 +693,30 @@ $('c-map').onclick = e => {
   const k = b.dataset.n; qtyFor[k] = Math.max(0, (qtyFor[k] || 0) + +b.dataset.d); b.closest('.step').querySelector('output').textContent = qtyFor[k]; cropSum();
 };
 $('c-fill').onchange = () => { const q = qtyFor; cropMap(); qtyFor = q; cropMap(false); };
-async function cropCreate(im) {
-  const series = val('c-name'), type = val('c-type') || '其他', url = val('c-url'), at = Date.now(), ops = [], seen = {};
+const syncCropCat = () => document.querySelectorAll('#c-new [data-newcat]').forEach(e => e.hidden = val('c-cat') !== '+');
+$('c-cat').onchange = syncCropCat;
+async function cropCreate(im) { // 每格建立一款圖庫資料；有標件數的同時登記取得
+  const name = val('c-name'), url = val('c-url'), at = Date.now(), ops = [], seen = {};
   const use = pickFor.map((id, k) => ({ id, b: boxes[k], q: qtyFor[k] || 0 })).filter(x => x.id);
-  if (!series) throw new Error('請填系列名稱。');
+  if (!name) throw new Error('請填款式名稱。');
   if (url && !/^https?:\/\//.test(url)) throw new Error('商品連結要以 https:// 開頭。');
   if (!use.length) throw new Error('請至少替一格選擇角色。');
   if (qtyFor.some((q, k) => q && !pickFor[k])) throw new Error('有標了件數卻沒選角色的格子，請選角色。');
-  const dup = items.find(i => i.series === series && i.type === type && use.some(x => x.id !== '*' && i.chars?.length === 1 && i.chars[0] === x.id));
-  if (dup) throw new Error(`「${series}」已經有${charOf(dup.chars[0]).name}。要換圖請在「要放進哪裡」選這個系列，不然請改系列名稱。`);
+  const to = catF('c-', ops), made = ops[0]?.[2], c = made || catOf(to);
+  const dup = use.find(x => x.id !== '*' && entries(x.id, to).some(e => e.name === name));
+  if (dup) throw new Error(`${charOf(dup.id).name}在「${c.name}」已經有「${name}」。請改名稱，或到角色頁按「管理圖庫」換圖。`);
   const got = use.filter(x => x.q), totals = Engine.split(numF('c-total', '金額'), got.map(x => x.q)), W = im.naturalWidth, H = im.naturalHeight;
   for (const [k, x] of use.entries()) {
-    const n = seen[x.id] = (seen[x.id] || 0) + 1, ph = uid(); x.item = uid();
-    ops.push(['put', 'photos', { id: ph, blob: await canvasOf(im, x.b.x * W, x.b.y * H, x.b.w * W, x.b.h * H) }],
-      ['put', 'items', { id: x.item, at: at - k, name: `${series} ${x.id === '*' ? '其他' : charOf(x.id).name}${n > 1 ? ' ' + n : ''}`, type, series, chars: x.id === '*' ? [] : [x.id], keep: 1, loc: '', note: '', url, photo: ph }]);
+    const n = seen[x.id] = (seen[x.id] || 0) + 1, nm = name + (n > 1 ? ` (${n})` : ''), other = x.id === '*', blob = await canvasOf(im, x.b.x * W, x.b.y * H, x.b.w * W, x.b.h * H), id = uid();
+    const photo = () => { const ph = uid(); ops.push(['put', 'photos', { id: ph, blob }]); return ph; };
+    if (!other) ops.push(['put', 'lib', { id, own: true, char: x.id, cat: to, name: nm, url, at: at + k, photo: photo() }]);
+    if (other || x.q) { x.item = uid(); ops.push(['put', 'items', { id: x.item, at: at - k, name: `${c.name} ${nm} ${other ? '其他' : charOf(x.id).name}`, type: c.type, series: c.name, chars: other ? [] : [x.id], keep: 1, loc: '', note: '', url, photo: photo(), ...(!other && { src: { key: `${x.id}/${to}/`, lib: id } }) }]); }
   }
   got.forEach((x, i) => ops.push(['put', 'txs', { id: uid(), at: at + i, k: 'in', way: 'buy', item: x.item, qty: x.q, date: val('c-date'), total: totals[i], cur: 'TWD', rate: null, fee: null, party: val('c-party'), cond: CONDS[0], note: '' }]));
-  await commit(ops); keepSafe();
-  $('c-work').hidden = true; for (const id of ['c-file', 'c-name', 'c-url', 'c-total', 'c-party']) $(id).value = '';
-  unit = ''; for (const id of ['f-q', 'f-char', 'f-type', 'f-own']) $(id).value = ''; $('f-series').value = series; location.hash = 'album';
-  toast(`已建立「${series}」${use.length} 款`);
+  sheet = null; await commit(ops); keepSafe();
+  $('c-work').hidden = true; for (const id of ['c-file', 'c-name', 'c-url', 'c-total', 'c-party', 'c-catname']) $(id).value = '';
+  const first = use.find(x => x.id !== '*'); if (first) { cat = to; ls.set('cat', to); mode = ''; }
+  location.hash = first ? 'c-' + first.id : 'album'; toast(`已建立「${c.name} ${name}」${use.length} 款`);
 }
 function dragging(e, move) {
   e.preventDefault(); const r = $('c-stage').getBoundingClientRect(), el = e.target; let x = e.clientX, y = e.clientY;
@@ -766,7 +796,7 @@ const fromData = s => { const [h, d] = s.split(','), bin = atob(d); return new B
 $('x-json').onclick = async () => {
   $('x-json').disabled = true;
   try {
-    const photos = await Store.all('photos'), parts = [`{"app":"pjsk-goods","v":1,"items":${JSON.stringify(items)},"txs":${JSON.stringify(txs)},"photos":[`];
+    const photos = await Store.all('photos'), parts = [`{"app":"pjsk-goods","v":1,"items":${JSON.stringify(items)},"txs":${JSON.stringify(txs)},"lib":${JSON.stringify(lib)},"photos":[`];
     for (const [k, p] of photos.entries()) parts.push((k ? ',' : '') + JSON.stringify({ id: p.id, data: await toData(p.blob) }));
     download(`周邊圖鑑備份-${today()}.json`, [...parts, ']}'], 'application/json');
     ls.set('backup', Date.now()); renderBackupNote(); toast('備份檔已開始下載');
@@ -786,18 +816,19 @@ $('i-file').onchange = async e => {
   try {
     const d = JSON.parse(await f.text()), id = r => typeof r?.id === 'string' && r.id, q = n => Number.isInteger(n) && n > 0, s = (o, ...ks) => ks.every(k => o[k] == null || typeof o[k] === 'string');
     const okItem = i => id(i) && typeof i.name === 'string' && s(i, 'type', 'series', 'loc', 'note', 'photo', 'url') && (i.chars == null || Array.isArray(i.chars))
-      && (i.src == null || (typeof i.src.key === 'string' && Array.isArray(i.src.sig) && i.src.sig.length === 64));
+      && (i.src == null || (typeof i.src.key === 'string' && s(i.src, 'lib') && (i.src.sig == null || (Array.isArray(i.src.sig) && i.src.sig.length === 64))));
+    const okLib = r => id(r) && s(r, 'name', 'photo', 'url', 'char', 'cat', 'type', 'kind') && (r.kind !== 'cat' || (r.name && r.type)) && (!r.own || (charOf(r.char) && r.cat && r.name));
     const okTx = t => id(t) && typeof t.item === 'string' && q(t.qty) && s(t, 'date', 'party', 'note', 'place', 'lot', 'cond')
       && (t.k === 'in' ? t.way in IN_WAYS : t.k === 'out' ? t.way in OUT_WAYS : t.k === 'swap' && typeof t.inItem === 'string' && q(t.inQty));
-    if (d.app !== 'pjsk-goods' || d.v !== 1 || !d.items.every(okItem) || !d.txs.every(okTx) || !d.photos.every(p => id(p) && /^data:image\/[a-z]+;base64,/.test(p.data))) throw 0;
-    backup = d; $('i-msg').textContent = `備份裡有 ${d.items.length} 款周邊、${d.txs.length} 筆紀錄、${d.photos.length} 張照片。`; $('i-go').hidden = false;
+    if (d.app !== 'pjsk-goods' || d.v !== 1 || !d.items.every(okItem) || !d.txs.every(okTx) || !(d.lib ||= []).every(okLib) || !d.photos.every(p => id(p) && /^data:image\/[a-z]+;base64,/.test(p.data))) throw 0;
+    backup = d; $('i-msg').textContent = `備份裡有 ${d.items.length} 款周邊、${d.txs.length} 筆紀錄、${d.lib.length} 筆圖庫修改、${d.photos.length} 張照片。`; $('i-go').hidden = false;
   } catch { $('i-msg').textContent = '這不是周邊圖鑑的備份檔，或檔案已損壞。'; }
 };
 $('i-go').onclick = () => guard($('i-go'), $('i-msg'), async () => {
   const d = backup, merged = new Map(txs.map(t => [t.id, t])); d.txs.forEach(t => merged.set(t.id, t));
   if (Engine.newShort(txs, [...merged.values()]).length) throw new Error('還原後會有售出數量超過庫存的紀錄，所以沒有還原。請確認備份檔與目前資料是同一份收藏。');
-  await commit([...d.items.map(r => ['put', 'items', r]), ...d.txs.map(r => ['put', 'txs', r]), ...d.photos.map(p => ['put', 'photos', { id: p.id, blob: fromData(p.data) }])]);
-  urls.clear(); faces.clear(); render(); keepSafe(); backup = null; $('i-file').value = ''; $('i-go').hidden = true; $('i-msg').textContent = '還原完成。';
+  await commit([...d.items.map(r => ['put', 'items', r]), ...d.txs.map(r => ['put', 'txs', r]), ...d.lib.map(r => ['put', 'lib', r]), ...d.photos.map(p => ['put', 'photos', { id: p.id, blob: fromData(p.data) }])]);
+  urls.clear(); faces.clear(); sheet = null; render(); keepSafe(); backup = null; $('i-file').value = ''; $('i-go').hidden = true; $('i-msg').textContent = '還原完成。';
 });
 function keepSafe() { navigator.storage?.persist?.().catch(() => {}); }
 function renderBackupNote() {
@@ -821,7 +852,8 @@ function render() {
   keepSel('f-type', opts([['', '全部種類'], ...uniq(i => i.type).map(t => [t, t])]));
   keepSel('f-series', opts([['', '全部系列'], ...uniq(i => i.series).map(t => [t, t])]));
   const sers = uniq(i => i.series).map(t => [t, t]);
-  keepSel('q-pick', opts(sers)); keepSel('c-series', opts([['@new', '建立新系列'], ['@faces', '角色圖片（首頁用）'], ...sers.map(([v]) => [v, '換圖：' + v])]));
+  keepSel('q-pick', opts(sers)); { const v = val('c-cat') || cat; $('c-cat').innerHTML = opts([...cats().map(c => [c.id, c.name]), ['+', '＋ 建立新類別']], v); if ($('c-cat').selectedIndex < 0) $('c-cat').selectedIndex = 0; syncCropCat(); }
+  keepSel('c-series', opts([['@new', '建立新系列'], ['@faces', '角色圖片（首頁用）'], ...sers.map(([v]) => [v, '換圖：' + v])]));
   const dl = (id, a) => $(id).innerHTML = [...new Set(a)].filter(Boolean).map(x => `<option value="${esc(x)}">`).join('');
   dl('dl-type', [...TYPES, ...uniq(i => i.type)]); dl('dl-series', uniq(i => i.series)); dl('dl-loc', uniq(i => i.loc)); dl('dl-party', txs.map(t => t.party));
   if (v === 'album') renderAlbum();
@@ -829,6 +861,7 @@ function render() {
   if (v === 'home') renderHome();
   if (v === 'char') renderChar(who.id); else { seq++; delete $('s-msg').dataset.busy; }
   if (v === 'faces') renderFaces();
+  if (v === 'tools') renderTools();
   if (v === 'crop') { if (cropTo) { $('c-series').value = cropTo; cropTo = ''; } cropMap(); }
   if (v === 'records') renderRecords();
   if (v === 'summary') renderSummary();
@@ -836,7 +869,7 @@ function render() {
   if (detailId && $('detail').open) openDetail(detailId);
 }
 $('empty').innerHTML = `<h2>還沒有收藏</h2><p class="lead">從圖鑑選一位角色，點你有的周邊就能登錄。登錄過的都會集中在這裡。</p><div class="acts"><a class="btn main" href="#home">選角色</a><a class="btn" href="#backup">從備份還原</a></div>`;
-$('b-new').onclick = $('b-new2').onclick = () => openForm('item');
+$('b-new').onclick = () => openForm('item');
 $('q-way').innerHTML = opts(Object.entries(IN_WAYS), 'buy'); $('q-rate').value = ls.get('rate') || '';
 $('units').onclick = e => { const b = e.target.closest('[data-u]'); if (b) { unit = b.dataset.u; $('f-char').value = ''; shown = 120; render(); } };
 for (const id of ['f-q', 'f-char', 'f-type', 'f-series', 'f-own', 'f-sort']) $(id).oninput = () => { shown = 120; renderAlbum(); };
@@ -845,13 +878,9 @@ $('r-kind').onchange = $('r-year').onchange = () => { rshown = 100; renderRecord
 $('r-more').onclick = () => { rshown += 100; renderRecords(); };
 $('b-hide').onclick = () => { hide = !hide; ls.set('hide', hide ? '1' : '0'); renderSummary(); };
 addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
-Store.onChange(() => load());
-// 個人版檔案可以附上角色圖（FACE_PACK），只在第一次開啟時存入，不蓋掉已經換過的
-async function seedFaces() {
-  if (!self.FACE_PACK || await Store.get('cache', 'seeded')) return;
-  const have = new Set((await Store.all('photos')).map(p => p.id));
-  await Store.write([...Object.entries(self.FACE_PACK).filter(([id]) => charOf(id) && !have.has('face-' + id)).map(([id, d]) => ['put', 'photos', { id: 'face-' + id, blob: fromData(d) }]), ['put', 'cache', { id: 'seeded', at: Date.now() }]]);
-}
-Store.open().then(() => seedFaces().catch(() => {})).then(load).catch(() => { $('status').hidden = false; $('status').textContent = '這個瀏覽器無法儲存資料。請關閉無痕模式，或換一個瀏覽器再開啟。'; });
+Store.onChange(() => { sheet = null; load(); });
+// 清掉舊版連線時存下的圖
+const dropOld = async () => { const old = (await Store.all('cache')).map(c => ['del', 'cache', c.id]); if (old.length) await Store.write(old, true); };
+Store.open().then(() => dropOld().catch(() => {})).then(load).catch(() => { $('status').hidden = false; $('status').textContent = '這個瀏覽器無法儲存資料。請關閉無痕模式，或換一個瀏覽器再開啟。'; });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }

@@ -73,7 +73,7 @@ footer{padding-bottom:32px}#b-last{font-weight:700}
 .hnd{position:absolute;width:44px;height:44px;min-height:0;padding:0;margin:-22px;border:0;background:radial-gradient(#c90b55 0 9px,#fff 10px 12px,#0000 13px);cursor:nwse-resize;touch-action:none}
 #c-map{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px 12px;margin-bottom:20px}#c-map canvas{display:block;width:120px;height:120px;background:var(--soft);border-radius:10px;margin-bottom:4px}
 #s-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:18px 12px;margin:16px 0;align-items:end}
-.s .cv{padding:4px;border-radius:10px;border:3px solid transparent;background:#fff;display:grid;place-items:center}.s canvas{max-width:100%;max-height:230px;display:block}.s.on .cv{border-color:#c90b55}.s small{color:var(--dim);font-size:13px}
+.s .cv{padding:4px;border-radius:10px;border:3px solid transparent;background:#fff;display:grid;place-items:center}.s .cv img,.s .cv svg{max-width:100%;max-height:200px;display:block}.s>b{display:block;font-size:13px;line-height:1.35;margin-top:4px;text-align:center;overflow-wrap:anywhere}.tile.add .cv{height:130px;border:2px dashed #9fb9b9;font-size:36px;color:#3a6b6b}.s.on .cv{border-color:#c90b55}.s small{color:var(--dim);font-size:13px}
 .check{display:flex;gap:10px;align-items:center;min-height:44px}.check input{width:22px;min-height:22px;margin:0;flex:none}
 .pic{position:relative}.pic img{position:absolute;inset:0}
 a.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 18px;border-radius:22px;border:1.5px solid var(--line);font-weight:700;color:inherit;text-decoration:none}a.btn.main{background:var(--hotbg);border-color:var(--hotbg);color:#fff}
@@ -94,3 +94,4 @@ main a:not(.btn,.who),dialog a{color:var(--good)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media(max-width:480px){.photo:has(#t-pic){grid-template-columns:130px 1fr}}
 #c-map .cell{text-align:center}#c-map canvas{margin-inline:auto}#c-map .step{margin-top:6px}#c-fillwrap{display:block;max-width:360px;margin-bottom:16px}#own-h:focus{outline:none}#c-new{margin-top:14px}
+#lib-gone .rec,#lib-cats .rec{display:flex;align-items:center;gap:14px;flex-wrap:wrap}#lib-gone .rec{cursor:default}#lib-gone button{margin-left:auto}

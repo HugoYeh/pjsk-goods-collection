@@ -1,11 +1,11 @@
 /* 本機儲存：IndexedDB。資料只留在這個瀏覽器，不會上傳。
-   items 品項、txs 進出紀錄、photos 照片（{id, blob}）、cache 可重新下載的圖（不備份）。 */
+   items 品項、txs 進出紀錄、photos 照片（{id, blob}）、lib 對圖庫的新增與修改、cache 舊版用過，已停用。 */
 const Store = (() => {
-  const NAMES = ['items', 'txs', 'photos', 'cache'];
+  const NAMES = ['items', 'txs', 'photos', 'cache', 'lib'];
   let db;
   const chan = 'BroadcastChannel' in self ? new BroadcastChannel('goods') : null;
   const open = () => new Promise((ok, no) => {
-    const r = indexedDB.open('pjsk-goods', 2);
+    const r = indexedDB.open('pjsk-goods', 3);
     r.onupgradeneeded = () => NAMES.filter(n => !r.result.objectStoreNames.contains(n)).forEach(n => r.result.createObjectStore(n, { keyPath: 'id' }));
     r.onsuccess = () => { db = r.result; db.onversionchange = () => db.close(); ok(); };
     r.onerror = () => no(r.error);

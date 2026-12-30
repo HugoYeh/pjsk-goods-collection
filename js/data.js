@@ -23,10 +23,8 @@ const CHARS = [
   ['meiko', 'vs', 'MEIKO', 'MEIKO', '#dd4444'], ['kaito', 'vs', 'KAITO', 'KAITO', '#3366cc']
 ].map(([id, unit, name, short, color]) => ({ id, unit, name, short, color }));
 const TYPES = ['徽章', '壓克力立牌', '吊飾', '卡片', '娃娃', '色紙', '貼紙', '壓克力', '拍立得', '其他'];
-// 找圖來源的類別代號開頭對應到本站的種類
-const SOURCE = 'https://luki-dex.github.io/prsk-good/';
+// 圖庫類別代號開頭對應到種類
 const SOURCE_TYPES = [['ep-', '卡片'], ['wafer', '卡片'], ['glitter', '徽章'], ['square', '徽章'], ['shikishi', '色紙'], ['nobleart', '壓克力'], ['sticker', '貼紙'], ['polar', '拍立得'], ['doll', '娃娃']];
-const FACE_CAT = 'doll-neso'; // 還沒換圖時，用趴娃當角色圖
 const IN_WAYS = { buy: '購入', gift: '受贈', prize: '抽獎／特典', other: '其他取得' };
 const OUT_WAYS = { sell: '售出', gift: '贈送', lost: '遺失／損壞' };
 const STATES = { done: '已完成', shipped: '已寄出', paid: '已收款', reserved: '已預訂' };

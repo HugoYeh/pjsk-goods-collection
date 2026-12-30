@@ -631,7 +631,7 @@ async function loadChar() {
     const c = catOf(cat); if (!c) throw new Error('還沒有匯入圖庫。請到「更多」選擇圖庫 zip 檔。');
     const key = keyOf(), rows = BASE.items[cur]?.[cat]?.length ? await getPack(`${cur}/${cat}`) : []; if (!live()) return;
     sheet = { key, char: cur, cat, catName: c.name, type: c.type }; sheet.cells = entries(cur, cat, rows).map(x => ({ ...x, n: 0 }));
-    findMatch(); findGrid();
+    findMatch(); findGrid(); enter($('s-grid')); enter($('s-prog'));
   } catch (x) { if (live()) { msg.textContent = ''; $('s-err').textContent = x.message; $('s-retry').hidden = false; } }
   if (live()) delete msg.dataset.busy;
 }
@@ -652,7 +652,8 @@ function findGrid() {
   $('s-work').hidden = !batch;
   if (batch && !val('s-date') && !$('s-date').dataset.set) { $('s-date').value = today(); $('s-date').dataset.set = 1; }
   $('s-grid').innerHTML = sheet.cells.map((c, k) => {
-    const h = c.item ? inv(c.item.id) : null, tag = h ? `<span class="n${h.held ? ' got' : ''}">${h.held ? 'GET ×' + h.held : h.got ? '曾擁有' : '未入手'}</span>` : '', name = c.name, box = `<span class="cv">${cellPic(c)}</span><b>${esc(name)}</b>${tag}`;
+    const h = c.item ? inv(c.item.id) : null, up = c.was !== undefined && (h?.held || 0) > c.was; c.was = h?.held || 0; // 剛取得的那款播蓋章動畫
+    const tag = h ? `<span class="n${h.held ? ' got' : ''}${up ? ' stamp' : ''}">${h.held ? 'GET ×' + h.held : h.got ? '曾擁有' : '未入手'}</span>` : '', name = c.name, box = `<span class="cv">${cellPic(c)}</span><b>${esc(name)}</b>${tag}`;
     return batch ? `<div class="q s${c.n ? ' on' : ''}">${box}<div class="step"><button type="button" data-k="${k}" data-d="-1" aria-label="${esc(name)} 減一">−</button><output>${c.n}</output><button type="button" data-k="${k}" data-d="1" aria-label="${esc(name)} 加一">＋</button></div></div>`
       : `<button type="button" class="s tile${h?.held ? ' on' : ''}" data-cell="${k}" aria-label="${esc(name)}${edit ? '，修改' : h?.held ? `，持有 ${h.held} 件` : '，登錄'}">${box}</button>`;
   }).join('') + (batch ? '' : '<button type="button" class="s tile add" data-add><span class="cv">＋</span><b>新增周邊</b></button>');
@@ -959,6 +960,22 @@ function renderBackupNote() {
   $('b-last').textContent = last ? `上次備份：${new Date(last).toLocaleDateString('zh-TW')}` : '還沒有備份過。';
 }
 
+/* ---------- 動畫 ---------- */
+// 只在換頁、換類別時播放；存檔後重畫同一頁不重播。系統開啟「減少動態效果」時全部關閉
+const calm = matchMedia('(prefers-reduced-motion:reduce)');
+const enterT = new WeakMap();
+function enter(e) {
+  if (calm.matches) return;
+  clearTimeout(enterT.get(e)); e.classList.remove('enter'); void e.offsetWidth; e.classList.add('enter');
+  enterT.set(e, setTimeout(() => e.classList.remove('enter'), 1100));
+}
+function countUp(e, n) { // 金額從 0 跳到定值；中途重畫時 e 已移除，就停下
+  if (calm.matches || hide || !n) return;
+  const end = e.textContent, t0 = performance.now(), step = t => { if (!e.isConnected) return; const k = Math.min(1, Math.max(0, (t - t0) / 650)); e.textContent = k < 1 ? fmt(n * (1 - (1 - k) ** 3)) : end; if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+let lastView = '';
+
 /* ---------- 畫面切換 ---------- */
 const VIEWS = ['home', 'char', 'faces', 'tools', 'album', 'sale', 'quick', 'crop', 'records', 'summary', 'backup'];
 const PARENT = { char: 'home', faces: 'tools', sale: 'album', quick: 'tools', crop: 'tools', backup: 'tools' };
@@ -987,6 +1004,7 @@ function render() {
   if (v === 'crop') { if (cropTo) { $('c-series').value = cropTo; cropTo = ''; } cropMap(); }
   if (v === 'records') renderRecords();
   if (v === 'summary') renderSummary();
+  const key = who ? v + who.id : v; if (key !== lastView) { lastView = key; enter($('v-' + v)); if (v === 'summary') countUp($('sum').querySelector('.hero strong'), calc.sum.spent); }
   renderBackupNote(); renderLibNote();
   if (detailId && $('detail').open) openDetail(detailId);
 }
@@ -996,7 +1014,7 @@ const sysDark = matchMedia('(prefers-color-scheme:dark)'), isDark = () => (docum
 function renderTheme() {
   const d = isDark(); $('b-theme').setAttribute('aria-checked', d); $('b-theme').title = d ? '切換成淺色' : '切換成深色';
 }
-$('b-theme').onclick = () => { const t = isDark() ? 'light' : 'dark'; document.documentElement.dataset.theme = t; ls.set('theme', t); renderTheme(); };
+$('b-theme').onclick = () => { const t = isDark() ? 'light' : 'dark'; ls.set('theme', t); const go = () => { document.documentElement.dataset.theme = t; renderTheme(); }; document.startViewTransition && !calm.matches ? document.startViewTransition(go) : go(); };
 sysDark.addEventListener('change', renderTheme); renderTheme();
 $('b-new').onclick = () => openForm('item');
 $('q-way').innerHTML = opts(Object.entries(IN_WAYS), 'buy'); $('q-rate').value = ls.get('rate') || '';

@@ -94,7 +94,6 @@ main a:not(.btn,.who),dialog a{color:var(--good)}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:22px 14px}
 .picks{display:flex;flex-wrap:wrap;gap:8px}.picks .pic{width:76px;height:76px;padding:0}#t-pic canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}#t-pic{background:#fff}.photo:has(#t-pic){grid-template-columns:170px 1fr;margin-bottom:12px}#i-prev .face{width:100%}
 @media(max-width:760px){#wall{grid-template-columns:minmax(0,1fr)}}@media(max-width:480px){.unit>.vs{grid-template-columns:repeat(3,minmax(0,1fr))}.unit>div{gap:8px}.unit{padding:0 12px 12px}.unit h3{margin-inline:-12px;padding-inline:14px}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media(max-width:480px){.photo:has(#t-pic){grid-template-columns:130px 1fr}}
 #c-map .cell{text-align:center}#c-map canvas{margin-inline:auto}#c-map .step{margin-top:6px}#c-fillwrap{display:block;max-width:360px;margin-bottom:16px}#own-h:focus{outline:none}#c-new{margin-top:14px}
 #lib-gone .rec,#lib-cats .rec{display:flex;align-items:center;gap:14px;flex-wrap:wrap}#lib-gone .rec{cursor:default}#lib-gone button{margin-left:auto}
@@ -118,7 +117,6 @@ main a:not(.btn,.who),dialog a{color:var(--good)}
 #b-theme[aria-checked=true] .track{background:#06211f;box-shadow:inset 0 2px 5px #000a,0 1px 0 #ffffff26}
 #b-theme[aria-checked=true] i{transform:translateX(30px);background:#c9d6ff}
 #b-theme[aria-checked=true] .sun{stroke:#7fb5ae;fill:none}#b-theme[aria-checked=true] .moon{stroke:#2b3a75;fill:#2b3a75}#b-theme[aria-checked=true] .star{fill:#2b3a75}
-@media(prefers-reduced-motion:reduce){#b-theme *{transition:none!important}}
 @media(max-width:600px){.top{gap:8px;align-items:center;flex-wrap:nowrap}.title{gap:8px}.logo{border-width:0 0 0 4px;padding-inline-start:7px}.logo span{font-size:8.5px;letter-spacing:.14em;margin-top:2px}h1{font-size:22px}#b-theme .track{width:52px;height:28px;padding:0 5px}#b-theme i{width:23px;height:22px}#b-theme[aria-checked=true] i{transform:translateX(23px)}#b-theme svg{width:17px;height:17px}}
 header nav svg,#b-filter{display:none}
 #b-filter svg{width:20px;height:20px}#b-filter em{font-style:normal;font-size:13px;background:var(--hotbg);color:#fff;border-radius:10px;padding:0 7px}
@@ -178,3 +176,32 @@ header::after{content:"";position:absolute;right:0;bottom:0;width:80px;height:16
 .stick{position:sticky;bottom:-26px;background:var(--bg);margin:0 -20px;padding:12px 20px}
 #sa-out img{display:block;width:min(560px,100%);margin:0 0 16px;border:1px solid var(--line)}
 @media(max-width:600px){.sale{grid-template-columns:76px 1fr;gap:4px 10px;padding:12px}.sale .pic{grid-row:1}.sale .nm{align-self:center}.sale .sf,.sale .acts{grid-column:1/-1}.sale .sf{grid-template-columns:1.2fr 1fr 1.1fr;gap:6px}.sf label{font-size:13px}.sf input,.sf select{padding:8px 6px}}
+/* 動畫：只動位移與透明度，不影響排版 */
+@keyframes rise{from{opacity:0;transform:translateY(16px)}}
+@keyframes slide{from{opacity:0;transform:translateX(-28px)}}
+@keyframes grow{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+@keyframes pop{from{transform:scale(.6)}60%{transform:scale(1.18)}}
+@keyframes stamp{from{opacity:0;transform:scale(2.4) rotate(-14deg)}55%{opacity:1;transform:scale(.88)}75%{transform:scale(1.08)}}
+@keyframes flash{from{opacity:.9}to{opacity:0}}
+@keyframes sheet{from{opacity:0;transform:translateY(48px)}}
+@keyframes fade{from{opacity:0}}
+main>.enter{animation:fade .22s ease-out}
+main>.enter>:is(h2,.row,.lead,.fields,.acts,.tools,.filters,#rlist,#sa-list,#empty,.import){animation:rise .32s cubic-bezier(.2,.8,.3,1) backwards}
+.enter .unit{animation:rise .42s cubic-bezier(.2,.8,.3,1) backwards}
+.enter .unit:nth-child(2){animation-delay:.05s}.enter .unit:nth-child(3){animation-delay:.1s}.enter .unit:nth-child(4){animation-delay:.15s}.enter .unit:nth-child(n+5){animation-delay:.2s}
+.enter #chead{animation:slide .36s cubic-bezier(.2,.8,.3,1) backwards}.enter #chead .face{animation:pop .42s .1s ease-out backwards}
+#s-grid.enter>*,.enter #grid>*{animation:rise .34s cubic-bezier(.2,.8,.3,1) backwards}
+:is(#s-grid.enter,.enter #grid)>:nth-child(2){animation-delay:0.028s}:is(#s-grid.enter,.enter #grid)>:nth-child(3){animation-delay:0.056s}:is(#s-grid.enter,.enter #grid)>:nth-child(4){animation-delay:0.084s}:is(#s-grid.enter,.enter #grid)>:nth-child(5){animation-delay:0.112s}:is(#s-grid.enter,.enter #grid)>:nth-child(6){animation-delay:0.140s}:is(#s-grid.enter,.enter #grid)>:nth-child(7){animation-delay:0.168s}:is(#s-grid.enter,.enter #grid)>:nth-child(8){animation-delay:0.196s}:is(#s-grid.enter,.enter #grid)>:nth-child(9){animation-delay:0.224s}:is(#s-grid.enter,.enter #grid)>:nth-child(10){animation-delay:0.252s}:is(#s-grid.enter,.enter #grid)>:nth-child(11){animation-delay:0.280s}:is(#s-grid.enter,.enter #grid)>:nth-child(12){animation-delay:0.308s}
+:is(#s-grid.enter,.enter #grid)>:nth-child(n+13){animation-delay:.32s}
+#s-prog.enter i,.enter .seg i{animation:grow .6s .12s cubic-bezier(.3,.7,.2,1) backwards}
+.enter .hero{animation:slide .4s cubic-bezier(.2,.8,.3,1) backwards}.enter .figs>*{animation:rise .36s .12s cubic-bezier(.2,.8,.3,1) backwards}.enter .figs>:nth-child(2){animation-delay:.18s}.enter .figs>:nth-child(3){animation-delay:.24s}
+.n.stamp{animation:stamp .5s cubic-bezier(.3,.8,.4,1) backwards;transform-origin:70% 50%}.tile:has(.stamp) .cv::after{content:"";position:absolute;inset:0;background:#fff;pointer-events:none;animation:flash .55s ease-out forwards}
+dialog[open]{animation:sheet .3s cubic-bezier(.2,.9,.3,1)}dialog[open]::backdrop{animation:fade .25s ease-out}
+#toast:not([hidden]){animation:rise .26s cubic-bezier(.2,.9,.3,1)}
+#filters.open{animation:rise .24s ease-out}#sa-out img{animation:rise .45s ease-out backwards}
+header nav a[aria-current] svg{animation:pop .34s ease-out}
+:is(button,a.btn):not(:disabled)::before{transition:filter .15s,transform .12s}:is(button:not(.card,.rec,.tile,.who,.hnd,.plain),a.btn):active:not(:disabled)::before{transform:skewX(-14deg) scale(.95)}
+:is(.card,.tile,.who){transition:transform .12s}:is(.card,.tile,.who):active{transform:scale(.96)}
+@media(min-width:601px){.card .pic{transition:transform .15s}.card:hover .pic{transform:translateY(-3px)}}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.3s}
+@media(prefers-reduced-motion:reduce){*,::before,::after,::backdrop{animation:none!important;transition:none!important}}

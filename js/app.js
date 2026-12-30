@@ -603,7 +603,7 @@ function renderChar(id) {
   const c = charOf(id), mine = items.filter(i => i.chars?.includes(id));
   $('strip').innerHTML = CHARS.map(x => `<a href="#c-${x.id}" aria-label="${esc(x.name)}"${x.id === id ? ' aria-current="page"' : ''}>${faceHtml(x)}</a>`).join('');
   const at = $('strip').querySelector('[aria-current]'); $('strip').scrollLeft = at.offsetLeft - $('strip').clientWidth / 2 + 28;
-  $('chead').innerHTML = `${faceHtml(c)}<div><h2>${esc(c.name)}</h2><p>${esc(UNITS.find(u => u.id === c.unit).name)}</p><p><b>持有 ${heldOf(id)} 件</b>，共 ${mine.filter(i => inv(i.id).held).length} 款</p><button type="button" id="c-face">換角色圖</button></div>`;
+  $('chead').innerHTML = `${shards(CHEAD)}${faceHtml(c)}<div><h2>${esc(c.name)}</h2><p>${esc(UNITS.find(u => u.id === c.unit).name)}</p><p><b>持有 ${heldOf(id)} 件</b>，共 ${mine.filter(i => inv(i.id).held).length} 款</p><button type="button" id="c-face">換角色圖</button></div>`;
   $('chead').style.setProperty('--u', c.color); $('chead').style.setProperty('--ut', onColor(c.color)); $('c-face').onclick = () => openForm('face', { char: id });
   const extra = mine.filter(isLoose).sort((a, b) => b.at - a.at);
   $('c-own').innerHTML = extra.length ? `<h3 id="own-h" tabindex="-1">其他收藏</h3><div class="cards">${extra.map(card).join('')}</div>` : '';
@@ -828,7 +828,7 @@ function renderSummary() {
   const s = calc.sum, un = (n, w) => n ? `<span class="dim">另有 ${n} ${w}</span>` : '';
   $('b-hide').textContent = hide ? '顯示金額' : '隱藏金額';
   const per = CHARS.map(c => ({ c, n: items.reduce((a, i) => a + (i.chars?.includes(c.id) ? inv(i.id).held : 0), 0) })).filter(x => x.n).sort((a, b) => b.n - a.n), max = per[0]?.n;
-  $('sum').innerHTML = `<div class="hero"><span><i aria-hidden="true">TOTAL</i>取得總支出</span><strong>${money(s.spent)}</strong>${s.spentUnknown ? `<small>另有 ${s.spentUnknown} 筆金額不明</small>` : ''}</div>
+  $('sum').innerHTML = `<div class="hero">${shards(HERO)}<span><i aria-hidden="true">TOTAL</i>取得總支出</span><strong>${money(s.spent)}</strong>${s.spentUnknown ? `<small>另有 ${s.spentUnknown} 筆金額不明</small>` : ''}</div>
     <div class="figs">
     <div>售出實收<strong>${money(s.income)}</strong><span class="dim">已售出 ${s.sold} 件</span></div>
     <div>售出損益<strong>${signed(s.gain)}</strong>${un(s.gainUnknown, '筆無法計算')}</div>
@@ -995,11 +995,20 @@ function countUp(e, n, show = fmt) { // 金額從 0 跳到定值；中途重畫�
   requestAnimationFrame(step);
 }
 let lastView = '';
+const tri = (c, fill) => `<path d="M0-10 8.700 5H-8.700z" ${fill ? `fill="${c}"` : `fill="none" stroke="${c}" stroke-width="2"`}/>`;
+// 卡片裡的碎片：[左右位置 %, 大小, 秒數, 顏色, 實心, 濃度]。位置依時間推算，存檔重畫時才不會跳回原點
+const shards = list => `<span class="shards" aria-hidden="true">${list.map(([x, size, sec, c, fill, o], k) => {
+  const at = ((k * 37 + 11) / 100 + performance.now() / 1000 / sec) % 1;
+  return `<u style="--x:${x}%;--s:${size}px;--t:${sec}s;--d:${(-sec * at).toFixed(2)}s;--y:${95 - (k * 37 + 11) % 100}%;--o:${o};--r:${k * 47 % 120}deg;--turn:${k % 2 ? -240 : 300}deg"><svg viewBox="-12 -12 24 24">${tri(c, fill)}</svg></u>`;
+}).join('')}</span>`;
+const HERO = [[60, 14, 9, '#33ccbb', 0, .6], [67, 22, 13, '#aa77ee', 1, .6], [73, 13, 8, '#ffcc33', 1, .7], [79, 28, 16, '#33ccbb', 0, .6], [84, 17, 11, '#ff5599', 0, .7], [89, 15, 10, '#33ccbb', 1, .6], [94, 24, 14, '#ffcc33', 0, .6], [97, 14, 12, '#ff5599', 1, .6], [40, 16, 15, '#5588ff', 1, .3], [22, 20, 18, '#aa77ee', 0, .3]];
+const CHEAD = [[34, 14, 12, '#fff', 0, .35], [48, 22, 16, '#fff', 1, .22], [60, 13, 10, '#fff', 1, .35], [70, 26, 18, '#fff', 0, .35], [82, 16, 13, '#fff', 1, .28], [93, 20, 15, '#fff', 0, .4]];
+document.querySelector('header').insertAdjacentHTML('afterbegin', shards([[4, 16, 14, '#33ccbb', 1, .4], [20, 20, 19, '#aaddff', 0, .3], [36, 13, 12, '#ffcc33', 1, .5], [44, 18, 15, '#5588ff', 1, .6], [50, 14, 11, '#ff5599', 0, .7], [57, 24, 18, '#aaddff', 0, .5], [68, 14, 13, '#33ccbb', 1, .6], [77, 20, 16, '#ff5599', 0, .6], [88, 15, 12, '#ffcc33', 1, .5], [97, 22, 17, '#aaddff', 0, .5]]));
 // 背景碎片：[左右位置 %, 大小, 秒數, 顏色, 實心]。靠邊的明顯，中間的很淡，不干擾文字
 $('bg').innerHTML = [[2, 22, 24, '#33ccbb', 1], [5, 14, 31, '#ff5599', 0], [1, 30, 38, '#5588ff', 0], [4, 12, 20, '#ffcc33', 1], [98, 24, 27, '#ff5599', 1], [95, 16, 22, '#33ccbb', 0], [99, 32, 41, '#aa77ee', 0], [96, 13, 33, '#ffcc33', 1],
   [16, 26, 36, '#5588ff', 1], [30, 18, 29, '#33ccbb', 0], [44, 34, 46, '#ff5599', 0], [58, 20, 34, '#ffcc33', 1], [70, 28, 40, '#33ccbb', 1], [84, 18, 30, '#aa77ee', 0]].map(([x, size, sec, c, fill], k) => {
   const at = (k * 37 + 11) % 100; // 目前飄到哪裡（0 在底部），錯開才不會排成一列
-  return `<svg viewBox="-12 -12 24 24" style="--x:${x}%;--s:${size}px;--t:${sec}s;--d:${-sec * at / 100}s;--y:${100 - at}vh;--r:${k * 47 % 120}deg;--turn:${k % 2 ? -200 : 240}deg;--o:${x < 8 || x > 92 ? .55 : .16}"><path d="M0-10 8.700 5H-8.700z" ${fill ? `fill="${c}"` : `fill="none" stroke="${c}" stroke-width="2"`}/></svg>`;
+  return `<svg viewBox="-12 -12 24 24" style="--x:${x}%;--s:${size}px;--t:${sec}s;--d:${-sec * at / 100}s;--y:${100 - at}vh;--r:${k * 47 % 120}deg;--turn:${k % 2 ? -200 : 240}deg;--o:${x < 8 || x > 92 ? .55 : .16}">${tri(c, fill)}</svg>`;
 }).join('');
 
 /* ---------- 畫面切換 ---------- */

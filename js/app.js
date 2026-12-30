@@ -492,6 +492,7 @@ async function resetLib(c) { // 內建款式改回原本的名稱與圖片
 }
 function renderTools() {
   const total = CHARS.reduce((n, c) => n + Object.values(BASE.items[c.id] || {}).reduce((a, x) => a + x.length, 0), 0), own = lib.filter(r => r.own), mine = lib.filter(r => r.kind === 'cat'), gone = lib.filter(r => r.del && baseIds.has(r.id));
+  if (!BASE.version) $('z-help').open = true; // 還沒匯入過就直接攤開說明
   $('lib-n').textContent = !BASE.version ? `還沒有匯入圖庫。自己新增 ${own.length} 款。` : `圖庫版本 ${BASE.version}。內建 ${total.toLocaleString('en-US')} 款，自己新增 ${own.length} 款${gone.length ? `，已刪除 ${gone.length} 款` : ''}。`;
   $('lib-cats').innerHTML = mine.map(c => `<button type="button" class="rec" data-cat-edit="${esc(c.id)}"><b>${esc(c.name)}</b><span class="amt">${own.filter(r => r.cat === c.id).length} 款</span><small>${esc(c.type)}</small></button>`).join('');
   $('lib-gone').innerHTML = gone.length ? '<h4>已刪除的內建周邊</h4>' + gone.map(r => { const [ch, ct, h] = r.id.split('/'); return `<div class="rec"><b>${esc(charOf(ch)?.name)}　${esc(r.name || BASE.items[ch]?.[ct]?.find(x => x[0] === h)?.[1] || '')}</b><small>${esc(catOf(ct)?.name)}</small><button type="button" data-back="${esc(r.id)}">恢復</button></div>`; }).join('') : '';

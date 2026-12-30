@@ -97,3 +97,4 @@ main a:not(.btn,.who),dialog a{color:var(--good)}
 #lib-gone .rec,#lib-cats .rec{display:flex;align-items:center;gap:14px;flex-wrap:wrap}#lib-gone .rec{cursor:default}#lib-gone button{margin-left:auto}
 .note{margin:0;padding-block:12px;background:var(--soft);font-weight:700}.note[hidden]{display:none}.note button{margin-inline-start:10px}
 .import{margin:0 0 20px}.import progress{width:min(480px,100%);height:14px;accent-color:var(--good)}
+#z-help{max-width:44em;margin-top:12px}#z-help summary{cursor:pointer;font-weight:700;padding-block:10px}#z-help ol{margin:0 0 12px;padding-inline-start:1.5em}#z-help li{margin-block:8px}

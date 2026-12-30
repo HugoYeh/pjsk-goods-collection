@@ -915,7 +915,7 @@ $('empty').innerHTML = `<h2>還沒有收藏</h2><p class="lead">從圖鑑選一�
 // 深淺色：沒按過就跟著系統，按過就記住選擇
 const sysDark = matchMedia('(prefers-color-scheme:dark)'), isDark = () => (document.documentElement.dataset.theme || (sysDark.matches ? 'dark' : 'light')) === 'dark';
 function renderTheme() {
-  const d = isDark(), t = d ? '切換成淺色' : '切換成深色'; $('b-theme').classList.toggle('dark', d); $('b-theme').title = t; $('b-theme').setAttribute('aria-label', t);
+  const d = isDark(); $('b-theme').setAttribute('aria-checked', d); $('b-theme').title = d ? '切換成淺色' : '切換成深色';
   document.querySelector('meta[name=theme-color]').content = d ? '#0d5a55' : '#33ccbb';
 }
 $('b-theme').onclick = () => { const t = isDark() ? 'light' : 'dark'; document.documentElement.dataset.theme = t; ls.set('theme', t); renderTheme(); };

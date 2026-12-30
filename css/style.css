@@ -105,6 +105,15 @@ main a:not(.btn,.who),dialog a{color:var(--good)}
 #z-help .w{fill:var(--bg);stroke:var(--ink)}#z-help .a{fill:#33ccbb;stroke:none}#z-help .l{fill:none;stroke:var(--ink)}#z-help .k{fill:none;stroke:#fff;stroke-width:5}#z-help .h{fill:none;stroke:var(--hot);stroke-width:5}#z-help .f{fill:#0d5a55}#z-help .hb{fill:#c90b55}
 #z-help text{text-anchor:middle;font-weight:900;font-size:13px;fill:var(--ink)}#z-help a .t,#z-help g .t{fill:#16282c}#z-help .tw{fill:#fff;font-size:12px}
 @media(max-width:600px){#z-help ol{grid-template-columns:1fr 1fr}}
-/* 圖示是目前的模式按下去會變成的樣子：淺色時顯示月亮，深色時顯示太陽 */
-.title{display:flex;align-items:center;gap:8px}#b-theme{flex:none;width:44px;height:44px;padding:9px;border:0;background:none;color:inherit}#b-theme svg{display:block;width:100%;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}#b-theme .sun,#b-theme.dark .moon{display:none}#b-theme.dark .sun{display:inline}
-@media(max-width:600px){.top{gap:8px 12px;align-items:center}.title{gap:2px}h1{font-size:28px}.top dl{gap:12px}.top dt{font-size:13px}}
+/* 深淺色開關：左太陽、右月亮，圓鈕停在目前的模式 */
+.title{display:flex;align-items:center;gap:12px}
+#b-theme{flex:none;height:44px;padding:0;border:0;background:none;border-radius:22px;-webkit-tap-highlight-color:transparent}
+#b-theme .track{position:relative;display:flex;justify-content:space-between;align-items:center;width:62px;height:32px;padding:0 7px;border-radius:16px;background:#0f8f83;box-shadow:inset 0 2px 5px #04332f80,0 1px 0 #ffffff59;transition:background .25s}
+#b-theme i{position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 2px 4px #04332f73;transition:transform .25s cubic-bezier(.3,1.3,.6,1),background .25s}
+#b-theme svg{position:relative;width:18px;height:18px;fill:none;stroke:#d8fff8;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;transition:stroke .25s,fill .25s}#b-theme .star{fill:#d8fff8;stroke:none}
+#b-theme .sun{stroke:#d97706;fill:#ffc233}
+#b-theme[aria-checked=true] .track{background:#06211f;box-shadow:inset 0 2px 5px #000a,0 1px 0 #ffffff26}
+#b-theme[aria-checked=true] i{transform:translateX(30px);background:#c9d6ff}
+#b-theme[aria-checked=true] .sun{stroke:#7fb5ae;fill:none}#b-theme[aria-checked=true] .moon{stroke:#2b3a75;fill:#2b3a75}#b-theme[aria-checked=true] .star{fill:#2b3a75}
+@media(prefers-reduced-motion:reduce){#b-theme *{transition:none!important}}
+@media(max-width:600px){.top{gap:8px 10px;align-items:center}.title{gap:8px}h1{font-size:26px}.top dl{gap:10px}.top dt{font-size:12px}#b-theme .track{width:56px;height:30px;padding:0 6px}#b-theme i{width:24px;height:24px}#b-theme[aria-checked=true] i{transform:translateX(26px)}#b-theme svg{width:18px;height:18px}}

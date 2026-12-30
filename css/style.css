@@ -34,7 +34,7 @@ textarea{min-height:76px;resize:vertical}
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:22px 14px;margin-bottom:24px}
 .card{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;border:0;border-radius:14px;padding:0;background:none;text-align:start;font-weight:400;position:relative}
 .pic{display:grid;place-items:center;aspect-ratio:1;border-radius:14px;background:var(--soft);overflow:hidden}
-.pic img{width:100%;height:100%;object-fit:cover}.pic svg{width:80%;height:80%}
+.pic img{width:100%;height:100%;object-fit:contain}.pic svg{width:80%;height:80%}
 .card.off .pic>*{filter:grayscale(1);opacity:.35}
 .card b{display:block;font-size:15px;line-height:1.35;margin-top:8px;overflow-wrap:anywhere}
 .card small{display:block;color:var(--dim);font-size:13px}
@@ -67,3 +67,8 @@ fieldset{border:0;padding:0;margin:0}legend{padding:0;font-weight:500;font-size:
 #toast button{min-height:32px;padding:2px 12px;margin-inline-start:12px;background:none;color:inherit}
 @media(max-width:600px){dialog{margin:auto 0 0;border-radius:20px 20px 0 0}#grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:18px 10px}.rec{grid-template-columns:1fr auto}.rec time{grid-column:1/-1}.rec small{grid-column:1/-1}.filters{grid-template-columns:1fr 1fr}.fields{grid-template-columns:repeat(2,minmax(0,1fr))}.bar{grid-template-columns:minmax(0,130px) 1fr 3.5em}dl{gap:20px}}
 footer{padding-bottom:32px}#b-last{font-weight:700}
+.photo{display:grid;grid-template-columns:120px 1fr;gap:14px;align-items:center}.photo button{margin-top:8px}
+#c-stage{position:relative;width:fit-content;max-width:100%;margin:12px 0;user-select:none}#c-img{display:block;max-width:100%;max-height:70vh}
+.box{position:absolute;border:2px solid #fff;outline:2px solid #c90b55;color:#fff;font-weight:900;font-size:14px;line-height:1;padding:3px;text-shadow:0 0 3px #000,0 0 3px #000;cursor:move;touch-action:none}
+.hnd{position:absolute;width:44px;height:44px;min-height:0;padding:0;margin:-22px;border:0;background:radial-gradient(#c90b55 0 9px,#fff 10px 12px,#0000 13px);cursor:nwse-resize;touch-action:none}
+#c-map{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px 12px;margin-bottom:20px}#c-map canvas{display:block;width:120px;height:120px;background:var(--soft);border-radius:10px;margin-bottom:4px}

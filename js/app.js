@@ -44,16 +44,24 @@ async function fillPics(root = document) {
     if (u) im.src = u; else im.alt = '照片遺失';
   }
 }
+const canvasOf = (im, x, y, w, h) => {
+  const k = Math.min(1, 1000 / Math.max(w, h)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, x, y, w, h, 0, 0, c.width, c.height);
+  return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('圖片處理失敗，請換一張。')), 'image/jpeg', .86));
+};
+const imageIn = dt => [...(dt?.files || [])].find(f => f.type.startsWith('image/'));
+async function readClip() {
+  let list;
+  try { list = await navigator.clipboard.read(); } catch { throw new Error('瀏覽器不讓網頁讀取剪貼簿，請改按 Ctrl＋V（Mac 是 ⌘V），或選擇圖片檔。'); }
+  for (const c of list) { const t = c.types.find(t => t.startsWith('image/')); if (t) return c.getType(t); }
+  throw new Error('剪貼簿裡沒有圖片，請先在圖片上按右鍵或長按，選「複製圖片」。');
+}
 async function shrink(file) {
   const u = URL.createObjectURL(file);
   try {
     const im = new Image(); im.src = u; await im.decode();
-    const k = Math.min(1, 1000 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
-    c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
-    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
-    const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .84));
-    if (!b) throw 0;
-    return b;
+    return await canvasOf(im, 0, 0, im.naturalWidth, im.naturalHeight);
   } catch { throw new Error('這張照片讀不出來，請改用 JPG 或 PNG。'); } finally { URL.revokeObjectURL(u); }
 }
 
@@ -133,8 +141,9 @@ function openForm(kind, a = {}) {
       <label>系列或活動<input id="i-series" list="dl-series" value="${esc(i.series)}"></label>
       <label>自己要保留幾件<input id="i-keep" inputmode="numeric" value="${esc(i.keep ?? 1)}"></label>
       <label>收納位置<input id="i-loc" list="dl-loc" value="${esc(i.loc)}" placeholder="例如：A 盒"></label>
-      <label class="wide">照片${i.photo ? '（選新照片會換掉原本的）' : ''}<input id="i-photo" type="file" accept="image/*"></label>
-      ${i.photo ? '<label class="wide" style="display:flex;gap:8px;align-items:center"><input id="i-nophoto" type="checkbox" style="width:22px;min-height:22px;margin:0">移除目前照片</label>' : ''}
+      <div class="wide photo"><div class="pic" id="i-prev">${pic(i)}</div><div><label>圖片（可直接貼上或拖進來）<input id="i-photo" type="file" accept="image/*"></label><button type="button" id="i-paste">貼上圖片</button></div></div>
+      <label class="wide">商品連結<input id="i-url" type="url" value="${esc(i.url)}" placeholder="https://"></label>
+      ${i.photo ? '<label class="wide" style="display:flex;gap:8px;align-items:center"><input id="i-nophoto" type="checkbox" style="width:22px;min-height:22px;margin:0">移除目前圖片</label>' : ''}
       <fieldset class="wide"><legend>角色（可多選）</legend>${charPick(i.chars || [])}</fieldset>
       <label class="wide">備註<textarea id="i-note">${esc(i.note)}</textarea></label></div>
       ${a.id ? end('儲存') : end('儲存並登記取得') + '<p class="dim">還沒入手的話，存好後在下一步按取消，就會留在「未入手」。</p>'}</form>`;
@@ -176,6 +185,12 @@ function openForm(kind, a = {}) {
       <p class="dim">換到的周邊會沿用換出那件的成本，再加減差額與運費。</p>${end('儲存', a.id)}</form>`;
   }
   const form = f.querySelector('form');
+  newPhoto = null;
+  if (kind === 'item') {
+    fillPics(f);
+    $('i-photo').onchange = () => usePhoto($('i-photo').files[0]);
+    $('i-paste').onclick = () => readClip().then(usePhoto).catch(e => $('e').textContent = e.message);
+  }
   $('no').onclick = () => f.close();
   if ($('d-prec')) { $('d-prec').onchange = () => syncDate(true); syncDate(); }
   form.oninput = () => syncForm(kind); syncForm(kind);
@@ -199,13 +214,26 @@ function syncForm(kind) {
       ? `總成本 ${fmt(base + g('t-fee'))}${n > 1 ? `，每件約 ${fmt((base + g('t-fee')) / n)}` : ''}` : `實收 ${fmt(base - g('t-fee') - g('t-ship'))}`;
   }
 }
+let newPhoto = null, prevUrl;
+async function usePhoto(file) {
+  if (!file) return;
+  try {
+    const b = await shrink(file);
+    if (!$('i-prev')) return;
+    newPhoto = b; URL.revokeObjectURL(prevUrl); prevUrl = URL.createObjectURL(b);
+    const im = new Image(); im.src = prevUrl; im.alt = '新圖片'; $('i-prev').replaceChildren(im);
+    if ($('i-nophoto')) $('i-nophoto').checked = false;
+    $('e').textContent = '';
+  } catch (e) { if ($('e')) $('e').textContent = e.message; }
+}
 async function saveItem(a) {
   const old = itemOf(a.id), name = val('i-name');
   if (!name) throw new Error('請填名稱。');
   const row = { ...old, id: old?.id || uid(), at: old?.at || Date.now(), name, type: val('i-type') || '其他', series: val('i-series'),
-    keep: numF('i-keep', '保留數', { int: true }) ?? 1, loc: val('i-loc'), note: val('i-note'), chars: [...document.querySelectorAll('[name=chars]:checked')].map(e => e.value) };
-  const ops = [], file = $('i-photo').files[0];
-  if (file) { const p = { id: uid(), blob: await shrink(file) }; ops.push(['put', 'photos', p]); row.photo = p.id; }
+    keep: numF('i-keep', '保留數', { int: true }) ?? 1, loc: val('i-loc'), url: val('i-url'), note: val('i-note'), chars: [...document.querySelectorAll('[name=chars]:checked')].map(e => e.value) };
+  if (row.url && !/^https?:\/\//.test(row.url)) throw new Error('商品連結要以 https:// 開頭。');
+  const ops = [];
+  if (newPhoto) { const p = { id: uid(), blob: newPhoto }; ops.push(['put', 'photos', p]); row.photo = p.id; }
   else if ($('i-nophoto')?.checked) delete row.photo;
   if (old?.photo && old.photo !== row.photo) ops.push(['del', 'photos', old.photo]);
   ops.push(['put', 'items', row]);
@@ -258,7 +286,7 @@ function openDetail(id) {
   const v = inv(id), mine = txs.filter(t => t.item === id || t.inItem === id).sort(byDate), d = $('detail');
   d.innerHTML = `<div class="hd"><div class="pic">${pic(i)}</div><div><h2>${esc(i.name)}</h2>
     <p>${esc((i.chars || []).map(c => charOf(c)?.name).filter(Boolean).join('、') || '未指定角色')}</p><p class="dim">${esc([i.type, i.series, i.loc && '收納：' + i.loc].filter(Boolean).join('　'))}</p>
-    <p><b>持有 ${v.held} 件</b>${v.got && !v.held ? '（曾擁有）' : ''}，可交換 ${spare(i)} 件</p><p>庫存成本 ${money(v.cost)}${v.unknown ? `，另有 ${v.unknown} 件成本不明` : ''}</p>${i.note ? `<p>${esc(i.note)}</p>` : ''}</div></div>
+    <p><b>持有 ${v.held} 件</b>${v.got && !v.held ? '（曾擁有）' : ''}，可交換 ${spare(i)} 件</p><p>庫存成本 ${money(v.cost)}${v.unknown ? `，另有 ${v.unknown} 件成本不明` : ''}</p>${/^https?:\/\//.test(i.url || '') ? `<p><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">看商品頁</a></p>` : ''}${i.note ? `<p>${esc(i.note)}</p>` : ''}</div></div>
     <div class="acts"><button class="main" data-f="in">登記取得</button>${v.held ? '<button data-f="out">售出或讓出</button><button data-f="swap">交換</button>' : ''}<button data-f="item">編輯</button></div>
     <h3>進出紀錄</h3>${mine.length ? recs(mine, id) : '<p class="dim">還沒有紀錄。</p>'}
     <div class="acts"><button id="d-close">關閉</button>${mine.length ? '' : '<button class="del" id="d-del">刪除品項</button>'}</div>${mine.length ? '<p class="dim">要刪除品項，請先刪除它的進出紀錄。</p>' : ''}`;
@@ -344,6 +372,86 @@ $('qform').onsubmit = e => { e.preventDefault(); guard($('q-save'), $('q-err'), 
   toast(`已登錄 ${rows.length} 款，取得 ${qtys.reduce((a, b) => a + b, 0)} 件`);
 }); };
 
+/* ---------- 切圖 ---------- */
+// 座標都是相對原圖的比例 0–1；frame 是外框，boxes 是每一格
+let frame = { x: .03, y: .03, r: .97, b: .97 }, boxes = [], pickFor = [], cropUrl;
+const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
+const cropItems = () => items.filter(i => i.series && i.series === val('c-series')).sort((a, b) => CHARS.findIndex(c => c.id === a.chars?.[0]) - CHARS.findIndex(c => c.id === b.chars?.[0]) || b.at - a.at);
+async function cropLoad(file) {
+  if (!file) return;
+  $('c-err').textContent = '';
+  const u = URL.createObjectURL(file), im = $('c-img');
+  try { const t = new Image(); t.src = u; await t.decode(); } catch { URL.revokeObjectURL(u); $('c-err').textContent = '這張圖片讀不出來，請改用 JPG 或 PNG。'; return; }
+  URL.revokeObjectURL(cropUrl); cropUrl = im.src = u; await im.decode();
+  frame = { x: .03, y: .03, r: .97, b: .97 }; $('c-work').hidden = false; cropGrid();
+}
+function cropGrid() {
+  const C = clamp(Math.floor(+val('c-cols')) || 1, 1, 20), R = clamp(Math.floor(+val('c-rows')) || 1, 1, 20), p = +val('c-pad') / 100;
+  const w = (frame.r - frame.x) / C, h = (frame.b - frame.y) / R;
+  boxes = Array.from({ length: C * R }, (_, k) => ({ x: frame.x + (k % C + p) * w, y: frame.y + (Math.floor(k / C) + p) * h, w: w * (1 - 2 * p), h: h * (1 - 2 * p) }));
+  $('c-boxes').innerHTML = boxes.map((_, k) => `<div class="box" data-k="${k}">${k + 1}</div>`).join('');
+  cropPlace(); cropMap();
+}
+function cropPlace() {
+  const pc = n => n * 100 + '%';
+  [...$('c-boxes').children].forEach((e, k) => { const b = boxes[k]; Object.assign(e.style, { left: pc(b.x), top: pc(b.y), width: pc(b.w), height: pc(b.h) }); });
+  Object.assign($('c-tl').style, { left: pc(frame.x), top: pc(frame.y) }); Object.assign($('c-br').style, { left: pc(frame.r), top: pc(frame.b) });
+}
+function cropThumb(k) {
+  const im = $('c-img'), c = $('c-map').querySelector(`canvas[data-k="${k}"]`), b = boxes[k];
+  if (!c || !im.naturalWidth) return;
+  const w = b.w * im.naturalWidth, h = b.h * im.naturalHeight, s = 120 / Math.max(w, h), g = c.getContext('2d');
+  g.clearRect(0, 0, 120, 120); g.drawImage(im, b.x * im.naturalWidth, b.y * im.naturalHeight, w, h, (120 - w * s) / 2, (120 - h * s) / 2, w * s, h * s);
+}
+function cropMap(reset = true) {
+  if ($('c-work').hidden) return;
+  const list = cropItems();
+  if (reset) pickFor = boxes.map((_, k) => list[k]?.id || '');
+  $('c-map').innerHTML = boxes.map((_, k) => `<label><canvas data-k="${k}" width="120" height="120"></canvas>第 ${k + 1} 格<select id="c-pick-${k}" data-k="${k}">${opts([['', '不使用'], ...list.map(i => [i.id, label(i) + (i.photo ? '（會換掉現有圖片）' : '')])], pickFor[k])}</select></label>`).join('');
+  boxes.forEach((_, k) => cropThumb(k));
+  $('c-err').textContent = list.length ? '' : '還沒有任何系列，請先到「整套登錄」建立。';
+}
+function dragging(e, move) {
+  e.preventDefault(); const r = $('c-stage').getBoundingClientRect(), el = e.target; let x = e.clientX, y = e.clientY;
+  el.setPointerCapture(e.pointerId);
+  el.onpointermove = v => { move((v.clientX - x) / r.width, (v.clientY - y) / r.height); x = v.clientX; y = v.clientY; };
+  el.onpointerup = el.onpointercancel = () => { el.onpointermove = el.onpointerup = el.onpointercancel = null; };
+}
+const moveCorner = (id, dx, dy) => {
+  if (id === 'c-tl') { frame.x = clamp(frame.x + dx, 0, frame.r - .03); frame.y = clamp(frame.y + dy, 0, frame.b - .03); }
+  else { frame.r = clamp(frame.r + dx, frame.x + .03, 1); frame.b = clamp(frame.b + dy, frame.y + .03, 1); }
+  const keep = pickFor; cropGrid(); pickFor = keep; cropMap(false);
+};
+for (const id of ['c-tl', 'c-br']) {
+  $(id).onpointerdown = e => dragging(e, (x, y) => moveCorner(id, x, y));
+  $(id).onkeydown = e => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (d) { e.preventDefault(); moveCorner(id, d[0] * .005, d[1] * .005); } };
+}
+$('c-boxes').onpointerdown = e => { const k = e.target.dataset.k, b = boxes[k]; if (b) dragging(e, (x, y) => { b.x = clamp(b.x + x, 0, 1 - b.w); b.y = clamp(b.y + y, 0, 1 - b.h); cropPlace(); cropThumb(k); }); };
+$('c-map').onchange = e => { if (e.target.dataset.k) pickFor[e.target.dataset.k] = e.target.value; };
+$('c-cols').oninput = $('c-rows').oninput = cropGrid; $('c-pad').oninput = () => moveCorner('c-tl', 0, 0);
+$('c-series').onchange = () => cropMap(); $('c-file').onchange = () => cropLoad($('c-file').files[0]);
+$('c-paste').onclick = () => readClip().then(cropLoad).catch(e => $('c-err').textContent = e.message);
+$('c-save').onclick = () => guard($('c-save'), $('c-err'), async () => {
+  const use = pickFor.map((id, k) => ({ i: itemOf(id), b: boxes[k] })).filter(x => x.i), im = $('c-img'), ops = [], back = [];
+  if (!use.length) throw new Error('請至少替一格選擇款式。');
+  if (new Set(use.map(x => x.i.id)).size < use.length) throw new Error('有兩格選了同一款，請修改其中一格。');
+  for (const { i, b } of use) {
+    const W = im.naturalWidth, H = im.naturalHeight, p = { id: uid(), blob: await canvasOf(im, b.x * W, b.y * H, b.w * W, b.h * H) };
+    const old = i.photo && await Store.get('photos', i.photo);
+    ops.push(['put', 'photos', p], ['put', 'items', { ...i, photo: p.id }]); back.push(['del', 'photos', p.id], ['put', 'items', i]);
+    if (i.photo) ops.push(['del', 'photos', i.photo]);
+    if (old) back.push(['put', 'photos', old]);
+  }
+  await commit(ops); keepSafe();
+  $('c-work').hidden = true; $('c-file').value = ''; location.hash = 'album';
+  toast(`已放上 ${use.length} 張圖片`, () => commit(back).catch(e => toast(e.message)));
+});
+// 貼上與拖放：品項表單開著時給該品項，在切圖頁時給切圖
+const dropTo = () => editing?.kind === 'item' ? usePhoto : !$('v-crop').hidden && !document.querySelector('dialog[open]') ? cropLoad : null;
+document.addEventListener('paste', e => { const f = imageIn(e.clipboardData), to = dropTo(); if (f && to) { e.preventDefault(); to(f); } });
+document.addEventListener('dragover', e => { if (dropTo() && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
+document.addEventListener('drop', e => { const to = dropTo(); if (to && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); to(imageIn(e.dataTransfer)); } });
+
 /* ---------- 紀錄與總覽 ---------- */
 function renderRecords() {
   keepSel('r-year', opts([['', '全部年份'], ...[...new Set(txs.map(t => (t.date || '').slice(0, 4)).filter(Boolean))].sort().reverse().map(y => [y, y + ' 年'])]));
@@ -395,7 +503,7 @@ $('i-file').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   try {
     const d = JSON.parse(await f.text()), id = r => typeof r?.id === 'string' && r.id, q = n => Number.isInteger(n) && n > 0, s = (o, ...ks) => ks.every(k => o[k] == null || typeof o[k] === 'string');
-    const okItem = i => id(i) && typeof i.name === 'string' && s(i, 'type', 'series', 'loc', 'note', 'photo') && (i.chars == null || Array.isArray(i.chars));
+    const okItem = i => id(i) && typeof i.name === 'string' && s(i, 'type', 'series', 'loc', 'note', 'photo', 'url') && (i.chars == null || Array.isArray(i.chars));
     const okTx = t => id(t) && typeof t.item === 'string' && q(t.qty) && s(t, 'date', 'party', 'note', 'place', 'lot', 'cond')
       && (t.k === 'in' ? t.way in IN_WAYS : t.k === 'out' ? t.way in OUT_WAYS : t.k === 'swap' && typeof t.inItem === 'string' && q(t.inQty));
     if (d.app !== 'pjsk-goods' || d.v !== 1 || !d.items.every(okItem) || !d.txs.every(okTx) || !d.photos.every(p => id(p) && /^data:image\/[a-z]+;base64,/.test(p.data))) throw 0;
@@ -417,7 +525,7 @@ function renderBackupNote() {
 }
 
 /* ---------- 畫面切換 ---------- */
-const VIEWS = ['album', 'quick', 'records', 'summary', 'backup'];
+const VIEWS = ['album', 'quick', 'crop', 'records', 'summary', 'backup'];
 function render() {
   const h = location.hash.slice(1), v = VIEWS.includes(h) ? h : 'album';
   VIEWS.forEach(x => $('v-' + x).hidden = x !== v);
@@ -428,11 +536,12 @@ function render() {
   keepSel('f-char', opts([['', '全部角色'], ...CHARS.filter(c => !unit || c.unit === unit).map(c => [c.id, c.name])]));
   keepSel('f-type', opts([['', '全部種類'], ...uniq(i => i.type).map(t => [t, t])]));
   keepSel('f-series', opts([['', '全部系列'], ...uniq(i => i.series).map(t => [t, t])]));
-  keepSel('q-pick', opts(uniq(i => i.series).map(t => [t, t])));
+  for (const id of ['q-pick', 'c-series']) keepSel(id, opts(uniq(i => i.series).map(t => [t, t])));
   const dl = (id, a) => $(id).innerHTML = [...new Set(a)].filter(Boolean).map(x => `<option value="${esc(x)}">`).join('');
   dl('dl-type', [...TYPES, ...uniq(i => i.type)]); dl('dl-series', uniq(i => i.series)); dl('dl-loc', uniq(i => i.loc)); dl('dl-party', txs.map(t => t.party));
   if (v === 'album') renderAlbum();
   if (v === 'quick') { if (!val('q-date')) $('q-date').value = today(); renderQuick(); }
+  if (v === 'crop') cropMap();
   if (v === 'records') renderRecords();
   if (v === 'summary') renderSummary();
   renderBackupNote();

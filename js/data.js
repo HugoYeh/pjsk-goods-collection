@@ -22,9 +22,10 @@ const CHARS = [
   ['len', 'vs', '鏡音連', '連', '#ffee11'], ['luka', 'vs', '巡音流歌', '流歌', '#ffbbcc'],
   ['meiko', 'vs', 'MEIKO', 'MEIKO', '#dd4444'], ['kaito', 'vs', 'KAITO', 'KAITO', '#3366cc']
 ].map(([id, unit, name, short, color]) => ({ id, unit, name, short, color }));
-const TYPES = ['徽章', '壓克力立牌', '吊飾', '卡片', '娃娃', '色紙', '貼紙', '壓克力', '拍立得', '其他'];
+const TYPES = ['徽章', '壓克力立牌', '吊飾', '卡片', '娃娃', '色紙', '壓克力', '拍立得', '其他'];
 // 圖庫類別代號開頭對應到種類
 const SOURCE_TYPES = [['ep-', '卡片'], ['wafer', '卡片'], ['glitter', '徽章'], ['square', '徽章'], ['shikishi', '色紙'], ['nobleart', '壓克力'], ['sticker', '貼紙'], ['polar', '拍立得'], ['doll', '娃娃']];
+const SKIP_CATS = ['sticker-event', 'sticker-special', 'sticker-sign']; // 不收集的內建類別，不會顯示
 const IN_WAYS = { buy: '購入', gift: '受贈', prize: '抽獎／特典', other: '其他取得' };
 const OUT_WAYS = { sell: '售出', gift: '贈送', lost: '遺失／損壞' };
 const STATES = { done: '已完成', shipped: '已寄出', paid: '已收款', reserved: '已預訂' };

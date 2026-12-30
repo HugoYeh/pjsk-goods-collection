@@ -422,6 +422,8 @@ $('qform').onsubmit = e => { e.preventDefault(); guard($('q-save'), $('q-err'), 
 // 內建圖庫在 library 資料夾（唯讀）；使用者的修改存在 lib：
 //   {id: 內建編號, name?, photo?, del?} 修改或刪除內建款式、{id, own, char, cat, name, photo?, url} 自己新增的款式、{id, kind: 'cat', name, type} 自訂類別
 const BASE = self.LIB || { cats: [], items: {} };
+BASE.cats = BASE.cats.filter(([id]) => !SKIP_CATS.includes(id));
+for (const x of Object.values(BASE.items)) SKIP_CATS.forEach(id => delete x[id]);
 const cats = () => [...BASE.cats.map(([id, name]) => ({ id, name, type: SOURCE_TYPES.find(([p]) => id.startsWith(p))?.[1] || '其他' })), ...lib.filter(r => r.kind === 'cat').sort((a, b) => a.at - b.at)];
 const catOf = id => cats().find(c => c.id === id);
 const packs = new Map();

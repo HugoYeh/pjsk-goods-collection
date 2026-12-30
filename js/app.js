@@ -975,6 +975,12 @@ function countUp(e, n) { // 金額從 0 跳到定值；中途重畫時 e 已移�
   requestAnimationFrame(step);
 }
 let lastView = '';
+// 背景碎片：[左右位置 %, 大小, 秒數, 顏色, 實心]。靠邊的明顯，中間的很淡，不干擾文字
+$('bg').innerHTML = [[2, 22, 24, '#33ccbb', 1], [5, 14, 31, '#ff5599', 0], [1, 30, 38, '#5588ff', 0], [4, 12, 20, '#ffcc33', 1], [98, 24, 27, '#ff5599', 1], [95, 16, 22, '#33ccbb', 0], [99, 32, 41, '#aa77ee', 0], [96, 13, 33, '#ffcc33', 1],
+  [16, 26, 36, '#5588ff', 1], [30, 18, 29, '#33ccbb', 0], [44, 34, 46, '#ff5599', 0], [58, 20, 34, '#ffcc33', 1], [70, 28, 40, '#33ccbb', 1], [84, 18, 30, '#aa77ee', 0]].map(([x, size, sec, c, fill], k) => {
+  const at = (k * 37 + 11) % 100; // 目前飄到哪裡（0 在底部），錯開才不會排成一列
+  return `<svg viewBox="-12 -12 24 24" style="--x:${x}%;--s:${size}px;--t:${sec}s;--d:${-sec * at / 100}s;--y:${100 - at}vh;--r:${k * 47 % 120}deg;--turn:${k % 2 ? -200 : 240}deg;--o:${x < 8 || x > 92 ? .55 : .16}"><path d="M0-10 8.700 5H-8.700z" ${fill ? `fill="${c}"` : `fill="none" stroke="${c}" stroke-width="2"`}/></svg>`;
+}).join('');
 
 /* ---------- 畫面切換 ---------- */
 const VIEWS = ['home', 'char', 'faces', 'tools', 'album', 'sale', 'quick', 'crop', 'records', 'summary', 'backup'];

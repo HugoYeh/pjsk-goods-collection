@@ -69,7 +69,8 @@
   <section id="v-tools" hidden>
     <h2>更多</h2>
     <h3>圖庫裡沒有的周邊</h3>
-    <div class="acts"><button id="b-new2">自己新增一件</button><a class="btn" href="#quick">建立整套系列</a><a class="btn" href="#crop">把一張圖切成多款</a></div>
+    <p>新品最適合用整套圖來補，一次建立所有角色的款式。</p>
+    <div class="acts"><a class="btn main" href="#crop">用整套圖補新品</a><button id="b-new2">自己新增一件</button><a class="btn" href="#quick">建立整套系列（沒有圖）</a></div>
     <h3>資料</h3>
     <div class="acts"><a class="btn" href="#backup">備份與還原</a><a class="btn" href="#faces">更換角色圖片</a></div>
   </section>
@@ -128,13 +129,19 @@
   </section>
 
   <section id="v-crop" hidden>
-    <h2>切圖</h2>
-    <p class="lead">放一張整套周邊的圖，框好格線，就會切成一款一張，存進對應的品項。圖片只留在這個瀏覽器。</p>
+    <h2>用整套圖補新品</h2>
+    <p class="lead">圖庫還沒收錄的新品，可以從商品頁複製整套的圖貼進來，框好格線、選角色，就會一次建立所有款式。圖片只留在這個瀏覽器。</p>
     <div class="fields">
       <label>要放進哪裡<select id="c-series"></select></label>
       <label>選擇圖片（也可以直接貼上或拖進來）<input id="c-file" type="file" accept="image/*"></label>
     </div>
+    <div class="fields" id="c-new">
+      <label>系列名稱<input id="c-name" list="dl-series" placeholder="例如：ePick vol.32 A"></label>
+      <label>種類<input id="c-type" list="dl-type" value="卡片"></label>
+      <label>商品連結（可不填）<input id="c-url" type="url" placeholder="https://"></label>
+    </div>
     <div class="acts"><button type="button" id="c-paste">貼上圖片</button></div>
+    <p class="dim">找新品：<a href="https://pinkness-blog.com/" target="_blank" rel="noopener noreferrer">セカイの案内人（pinkness-blog）</a>。在圖片上按右鍵選「複製圖片」，再回來貼上。</p>
     <p id="c-err" class="err" role="alert"></p>
     <div id="c-work" hidden>
       <div class="fields">
@@ -145,7 +152,17 @@
       <p>拖曳左上與右下的圓點對準整排周邊。排列不整齊時，可以單獨拖動每一格。</p>
       <div id="c-stage"><img id="c-img" alt="要切的圖片"><div id="c-boxes"></div><button type="button" class="hnd" id="c-tl" aria-label="左上角，可用方向鍵移動"></button><button type="button" class="hnd" id="c-br" aria-label="右下角，可用方向鍵移動"></button></div>
       <h3>每一格是哪一款</h3>
+      <label id="c-fillwrap">快速填入角色<select id="c-fill"></select></label>
       <div id="c-map"></div>
+      <div id="c-pay">
+        <h3>這次取得</h3>
+        <div class="fields">
+          <label>日期（不記得可清空）<input id="c-date" type="date"></label>
+          <label>整筆總價（台幣）<input id="c-total" inputmode="decimal" placeholder="不記得可留空"></label>
+          <label>店家或來源<input id="c-party" list="dl-party"></label>
+        </div>
+        <p class="dim">有標件數的才會登記取得，總價依件數分攤；件數 0 的標為「未入手」。</p>
+      </div>
       <button class="main" id="c-save">存進圖鑑</button>
     </div>
   </section>

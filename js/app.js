@@ -523,7 +523,7 @@ function renderChar(id) {
   $('chead').innerHTML = `${faceHtml(c)}<div><h2>${esc(c.name)}</h2><p>${esc(UNITS.find(u => u.id === c.unit).name)}</p><p><b>持有 ${heldOf(id)} 件</b>，共 ${mine.filter(i => inv(i.id).held).length} 款</p><button type="button" id="c-face">換角色圖</button></div>`;
   $('chead').style.setProperty('--u', c.color); $('c-face').onclick = () => openForm('face', { char: id });
   const extra = mine.filter(i => !i.src).sort((a, b) => b.at - a.at);
-  $('c-own').innerHTML = extra.length ? `<h3>圖庫以外的收藏</h3><div class="cards">${extra.map(card).join('')}</div>` : '';
+  $('c-own').innerHTML = extra.length ? `<h3 id="own-h" tabindex="-1">自己補的周邊</h3><div class="cards">${extra.map(card).join('')}</div>` : '';
   fillFaces($('v-char')); fillPics($('c-own')); renderCats();
   if (sheet?.key === keyOf()) { findMatch(); findGrid(); } else if (!$('s-msg').dataset.busy || $('s-msg').dataset.busy !== keyOf()) loadChar();
 }
@@ -531,15 +531,15 @@ function renderCats() {
   if (!src) return;
   const list = [...src.series].sort((a, b) => a.order - b.order), mine = items.filter(i => i.src?.key.startsWith(cur + '/') && inv(i.id).held);
   if (!list.some(s => s.id === cat)) cat = list[0].id;
-  const n = f => mine.filter(i => f(i.src.key.split('/')[1])).reduce((s, i) => s + inv(i.id).held, 0), t = typeOf(cat);
-  $('s-types').innerHTML = [...new Set(list.map(s => typeOf(s.id)))].map(x => chip('type', x, x === t, x, n(k => typeOf(k) === x))).join('');
+  const n = f => mine.filter(i => f(i.src.key.split('/')[1])).reduce((s, i) => s + inv(i.id).held, 0), t = typeOf(cat), own = items.filter(i => !i.src && i.chars?.includes(cur)).length;
+  $('s-types').innerHTML = [...new Set(list.map(s => typeOf(s.id)))].map(x => chip('type', x, x === t, x, n(k => typeOf(k) === x))).join('') + (own ? `<button type="button" data-own-jump>自己補的<em>${own}</em></button>` : '');
   $('s-cats').innerHTML = list.filter(s => typeOf(s.id) === t).map(s => chip('cat', s.id, s.id === cat, s.name, n(k => k === s.id))).join('');
   const e = srcEntry(cur, cat), names = Object.fromEntries((list.find(s => s.id === cat).subCategories?.options || []).map(o => [o.id, o.name]));
   const subs = e && typeof e === 'object' ? Object.keys(e).filter(k => k !== 'base') : [];
   $('s-subs').hidden = !subs.length; $('s-subs').innerHTML = subs.length ? chip('sub', '', !sub, '全部') + subs.map(k => chip('sub', k, k === sub, names[k] || k)).join('') : '';
 }
 const pick = (c, s = '') => { cat = c; sub = s; ls.set('cat', c); renderCats(); loadChar(); };
-$('s-types').onclick = e => { const b = e.target.closest('[data-type]'); if (b) pick([...src.series].sort((a, b) => a.order - b.order).find(s => typeOf(s.id) === b.dataset.type).id); };
+$('s-types').onclick = e => { if (e.target.closest('[data-own-jump]')) { $('own-h').scrollIntoView({ block: 'start' }); $('own-h').focus(); return; } const b = e.target.closest('[data-type]'); if (b) pick([...src.series].sort((a, b) => a.order - b.order).find(s => typeOf(s.id) === b.dataset.type).id); };
 $('s-cats').onclick = e => { const b = e.target.closest('[data-cat]'); if (b) pick(b.dataset.cat); };
 $('s-subs').onclick = e => { const b = e.target.closest('[data-sub]'); if (b) pick(cat, b.dataset.sub); };
 $('s-retry').onclick = () => loadChar();
@@ -617,7 +617,10 @@ $('s-save').onclick = () => guard($('s-save'), $('s-err'), async () => {
 let frame = { x: .03, y: .03, r: .97, b: .97 }, boxes = [], pickFor = [], cropUrl;
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 let cropTo = '';
-const cropItems = () => val('c-series') === '@faces' ? CHARS.map(c => ({ id: c.id, name: c.name, face: true })) : items.filter(i => i.series && i.series === val('c-series')).sort((a, b) => CHARS.findIndex(c => c.id === a.chars?.[0]) - CHARS.findIndex(c => c.id === b.chars?.[0]) || b.at - a.at);
+let qtyFor = [];
+const isNew = () => val('c-series') === '@new';
+const fillChars = () => { const f = val('c-fill'); return f === '-' ? [] : CHARS.filter(c => f === 'all' || f === 'vsfirst' || c.unit === f).sort((a, b) => f === 'vsfirst' ? (b.unit === 'vs') - (a.unit === 'vs') : 0); };
+const cropItems = () => isNew() ? [{ id: '*', name: '多人或其他' }, ...CHARS.map(c => ({ id: c.id, name: c.name }))] : val('c-series') === '@faces' ? CHARS.map(c => ({ id: c.id, name: c.name, face: true })) : items.filter(i => i.series && i.series === val('c-series')).sort((a, b) => CHARS.findIndex(c => c.id === a.chars?.[0]) - CHARS.findIndex(c => c.id === b.chars?.[0]) || b.at - a.at);
 async function cropLoad(file) {
   if (!file) return;
   $('c-err').textContent = '';
@@ -645,11 +648,45 @@ function cropThumb(k) {
   g.clearRect(0, 0, 120, 120); g.drawImage(im, b.x * im.naturalWidth, b.y * im.naturalHeight, w, h, (120 - w * s) / 2, (120 - h * s) / 2, w * s, h * s);
 }
 function cropMap(reset = true) {
+  const mk = isNew();
+  $('c-new').hidden = $('c-fillwrap').hidden = $('c-pay').hidden = !mk;
+  if (!$('c-fill').options.length) $('c-fill').innerHTML = opts([['-', '不填，自己逐格選'], ['all', '全部角色，從一歌開始'], ['vsfirst', '全部角色，從初音開始'], ...UNITS.map(u => [u.id, u.name])]);
   if ($('c-work').hidden) return;
+  if (mk && !$('c-date').dataset.set) { $('c-date').value = today(); $('c-date').dataset.set = 1; }
   const list = cropItems();
-  if (reset) pickFor = boxes.map((_, k) => list[k]?.id || '');
-  $('c-map').innerHTML = boxes.map((_, k) => `<label><canvas data-k="${k}" width="120" height="120"></canvas>第 ${k + 1} 格<select id="c-pick-${k}" data-k="${k}">${opts([['', '不使用'], ...list.map(i => [i.id, label(i) + (i.photo ? '（會換掉現有圖片）' : '')])], pickFor[k])}</select></label>`).join('');
-  boxes.forEach((_, k) => cropThumb(k));
+  if (reset) { const from = mk ? fillChars() : list; pickFor = boxes.map((_, k) => from[k]?.id || ''); qtyFor = boxes.map(() => 0); }
+  $('c-map').innerHTML = boxes.map((_, k) => `<div class="cell"><label><canvas data-k="${k}" width="120" height="120"></canvas>第 ${k + 1} 格<select id="c-pick-${k}" data-k="${k}">${opts([['', '不使用'], ...list.map(i => [i.id, label(i) + (i.photo ? '（會換掉現有圖片）' : '')])], pickFor[k])}</select></label>${mk ? `<div class="step"><button type="button" data-n="${k}" data-d="-1" aria-label="第 ${k + 1} 格減一">−</button><output>${qtyFor[k] || 0}</output><button type="button" data-n="${k}" data-d="1" aria-label="第 ${k + 1} 格加一">＋</button></div>` : ''}</div>`).join('');
+  boxes.forEach((_, k) => cropThumb(k)); cropSum();
+}
+function cropSum() {
+  const n = isNew() ? qtyFor.reduce((a, q, k) => a + (pickFor[k] ? q : 0), 0) : 0, m = pickFor.filter(Boolean).length;
+  $('c-save').textContent = isNew() ? `建立 ${m} 款${n ? `，取得 ${n} 件` : ''}` : '存進圖鑑';
+}
+$('c-map').onclick = e => {
+  const b = e.target.closest('[data-n]'); if (!b) return;
+  const k = b.dataset.n; qtyFor[k] = Math.max(0, (qtyFor[k] || 0) + +b.dataset.d); b.closest('.step').querySelector('output').textContent = qtyFor[k]; cropSum();
+};
+$('c-fill').onchange = () => { const q = qtyFor; cropMap(); qtyFor = q; cropMap(false); };
+async function cropCreate(im) {
+  const series = val('c-name'), type = val('c-type') || '其他', url = val('c-url'), at = Date.now(), ops = [], seen = {};
+  const use = pickFor.map((id, k) => ({ id, b: boxes[k], q: qtyFor[k] || 0 })).filter(x => x.id);
+  if (!series) throw new Error('請填系列名稱。');
+  if (url && !/^https?:\/\//.test(url)) throw new Error('商品連結要以 https:// 開頭。');
+  if (!use.length) throw new Error('請至少替一格選擇角色。');
+  if (qtyFor.some((q, k) => q && !pickFor[k])) throw new Error('有標了件數卻沒選角色的格子，請選角色。');
+  const dup = items.find(i => i.series === series && i.type === type && use.some(x => x.id !== '*' && i.chars?.length === 1 && i.chars[0] === x.id));
+  if (dup) throw new Error(`「${series}」已經有${charOf(dup.chars[0]).name}。要換圖請在「要放進哪裡」選這個系列，不然請改系列名稱。`);
+  const got = use.filter(x => x.q), totals = Engine.split(numF('c-total', '金額'), got.map(x => x.q)), W = im.naturalWidth, H = im.naturalHeight;
+  for (const [k, x] of use.entries()) {
+    const n = seen[x.id] = (seen[x.id] || 0) + 1, ph = uid(); x.item = uid();
+    ops.push(['put', 'photos', { id: ph, blob: await canvasOf(im, x.b.x * W, x.b.y * H, x.b.w * W, x.b.h * H) }],
+      ['put', 'items', { id: x.item, at: at - k, name: `${series} ${x.id === '*' ? '其他' : charOf(x.id).name}${n > 1 ? ' ' + n : ''}`, type, series, chars: x.id === '*' ? [] : [x.id], keep: 1, loc: '', note: '', url, photo: ph }]);
+  }
+  got.forEach((x, i) => ops.push(['put', 'txs', { id: uid(), at: at + i, k: 'in', way: 'buy', item: x.item, qty: x.q, date: val('c-date'), total: totals[i], cur: 'TWD', rate: null, fee: null, party: val('c-party'), cond: CONDS[0], note: '' }]));
+  await commit(ops); keepSafe();
+  $('c-work').hidden = true; for (const id of ['c-file', 'c-name', 'c-url', 'c-total', 'c-party']) $(id).value = '';
+  unit = ''; for (const id of ['f-q', 'f-char', 'f-type', 'f-own']) $(id).value = ''; $('f-series').value = series; location.hash = 'album';
+  toast(`已建立「${series}」${use.length} 款`);
 }
 function dragging(e, move) {
   e.preventDefault(); const r = $('c-stage').getBoundingClientRect(), el = e.target; let x = e.clientX, y = e.clientY;
@@ -660,18 +697,19 @@ function dragging(e, move) {
 const moveCorner = (id, dx, dy) => {
   if (id === 'c-tl') { frame.x = clamp(frame.x + dx, 0, frame.r - .03); frame.y = clamp(frame.y + dy, 0, frame.b - .03); }
   else { frame.r = clamp(frame.r + dx, frame.x + .03, 1); frame.b = clamp(frame.b + dy, frame.y + .03, 1); }
-  const keep = pickFor; cropGrid(); pickFor = keep; cropMap(false);
+  const keep = pickFor, q = qtyFor; cropGrid(); pickFor = keep; qtyFor = q; cropMap(false);
 };
 for (const id of ['c-tl', 'c-br']) {
   $(id).onpointerdown = e => dragging(e, (x, y) => moveCorner(id, x, y));
   $(id).onkeydown = e => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (d) { e.preventDefault(); moveCorner(id, d[0] * .005, d[1] * .005); } };
 }
 $('c-boxes').onpointerdown = e => { const k = e.target.dataset.k, b = boxes[k]; if (b) dragging(e, (x, y) => { b.x = clamp(b.x + x, 0, 1 - b.w); b.y = clamp(b.y + y, 0, 1 - b.h); cropPlace(); cropThumb(k); }); };
-$('c-map').onchange = e => { if (e.target.dataset.k) pickFor[e.target.dataset.k] = e.target.value; };
+$('c-map').onchange = e => { if (e.target.dataset.k) { pickFor[e.target.dataset.k] = e.target.value; cropSum(); } };
 $('c-cols').oninput = $('c-rows').oninput = cropGrid; $('c-pad').oninput = () => moveCorner('c-tl', 0, 0);
 $('c-series').onchange = () => cropMap(); $('c-file').onchange = () => cropLoad($('c-file').files[0]);
 $('c-paste').onclick = () => readClip().then(cropLoad).catch(e => $('c-err').textContent = e.message);
 $('c-save').onclick = () => guard($('c-save'), $('c-err'), async () => {
+  if (isNew()) return cropCreate($('c-img'));
   const toFace = val('c-series') === '@faces', use = pickFor.map((id, k) => ({ i: toFace ? charOf(id) : itemOf(id), b: boxes[k] })).filter(x => x.i), im = $('c-img'), ops = [], back = [];
   if (!use.length) throw new Error('請至少替一格選擇款式。');
   if (new Set(use.map(x => x.i.id)).size < use.length) throw new Error('有兩格選了同一款，請修改其中一格。');
@@ -783,7 +821,7 @@ function render() {
   keepSel('f-type', opts([['', '全部種類'], ...uniq(i => i.type).map(t => [t, t])]));
   keepSel('f-series', opts([['', '全部系列'], ...uniq(i => i.series).map(t => [t, t])]));
   const sers = uniq(i => i.series).map(t => [t, t]);
-  keepSel('q-pick', opts(sers)); keepSel('c-series', opts([['@faces', '角色圖片（首頁用）'], ...sers]));
+  keepSel('q-pick', opts(sers)); keepSel('c-series', opts([['@new', '建立新系列'], ['@faces', '角色圖片（首頁用）'], ...sers.map(([v]) => [v, '換圖：' + v])]));
   const dl = (id, a) => $(id).innerHTML = [...new Set(a)].filter(Boolean).map(x => `<option value="${esc(x)}">`).join('');
   dl('dl-type', [...TYPES, ...uniq(i => i.type)]); dl('dl-series', uniq(i => i.series)); dl('dl-loc', uniq(i => i.loc)); dl('dl-party', txs.map(t => t.party));
   if (v === 'album') renderAlbum();

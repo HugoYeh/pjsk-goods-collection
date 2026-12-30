@@ -93,3 +93,4 @@ main a:not(.btn,.who),dialog a{color:var(--good)}
 @media(max-width:760px){#wall{grid-template-columns:minmax(0,1fr)}}@media(max-width:480px){.unit>.vs{grid-template-columns:repeat(3,minmax(0,1fr))}.unit>div{gap:8px}.unit{padding:12px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media(max-width:480px){.photo:has(#t-pic){grid-template-columns:130px 1fr}}
+#c-map .cell{text-align:center}#c-map canvas{margin-inline:auto}#c-map .step{margin-top:6px}#c-fillwrap{display:block;max-width:360px;margin-bottom:16px}#own-h:focus{outline:none}#c-new{margin-top:14px}

@@ -19,6 +19,7 @@ const label = i => i ? i.name + (i.chars?.length && !i.chars.some(c => i.name.in
 
 /* ---------- 示意圖與照片 ---------- */
 const lum = h => [1, 3, 5].reduce((s, p, k) => s + parseInt(h.slice(p, p + 2), 16) * [.299, .587, .114][k], 0);
+const onColor = c => lum(c) > 135 ? '#23264a' : '#fff'; // 放在這個底色上的文字顏色
 function art(chars, type) {
   const cs = (chars || []).map(charOf).filter(Boolean), a = cs[0]?.color || '#9fb4b7', b = cs[1]?.color || a;
   const t = cs.length > 2 ? cs.length + '人' : cs.map(c => c.short).join('·') || type?.slice(0, 2) || '周邊';
@@ -580,7 +581,7 @@ let wallDone = false;
 function renderHome() {
   if (!wallDone) {
     wallDone = true;
-    $('wall').innerHTML = UNITS.map(u => `<section class="unit" style="--u:${u.color}"><h3>${esc(u.name)}<span data-unit="${u.id}"></span></h3><div class="${u.id}">${CHARS.filter(c => c.unit === u.id).map(c => `<a class="who" href="#c-${c.id}">${faceHtml(c)}<b>${esc(c.name)}</b><small data-held="${c.id}"></small></a>`).join('')}</div></section>`).join('');
+    $('wall').innerHTML = UNITS.map(u => `<section class="unit" style="--u:${u.color};--ut:${onColor(u.color)}"><h3>${esc(u.name)}<span data-unit="${u.id}"></span></h3><div class="${u.id}">${CHARS.filter(c => c.unit === u.id).map(c => `<a class="who" href="#c-${c.id}">${faceHtml(c)}<b>${esc(c.name)}</b><small data-held="${c.id}"></small></a>`).join('')}</div></section>`).join('');
   }
   $('wall').querySelectorAll('[data-held]').forEach(e => { const n = heldOf(e.dataset.held); e.textContent = n ? `${n} 件` : ''; });
   $('wall').querySelectorAll('[data-unit]').forEach(e => { const n = items.reduce((s, i) => s + (i.chars?.some(c => charOf(c)?.unit === e.dataset.unit) ? inv(i.id).held : 0), 0); e.textContent = n ? `${n} 件` : ''; });
@@ -597,7 +598,7 @@ function renderChar(id) {
   $('strip').innerHTML = CHARS.map(x => `<a href="#c-${x.id}" aria-label="${esc(x.name)}"${x.id === id ? ' aria-current="page"' : ''}>${faceHtml(x)}</a>`).join('');
   const at = $('strip').querySelector('[aria-current]'); $('strip').scrollLeft = at.offsetLeft - $('strip').clientWidth / 2 + 28;
   $('chead').innerHTML = `${faceHtml(c)}<div><h2>${esc(c.name)}</h2><p>${esc(UNITS.find(u => u.id === c.unit).name)}</p><p><b>持有 ${heldOf(id)} 件</b>，共 ${mine.filter(i => inv(i.id).held).length} 款</p><button type="button" id="c-face">換角色圖</button></div>`;
-  $('chead').style.setProperty('--u', c.color); $('c-face').onclick = () => openForm('face', { char: id });
+  $('chead').style.setProperty('--u', c.color); $('chead').style.setProperty('--ut', onColor(c.color)); $('c-face').onclick = () => openForm('face', { char: id });
   const extra = mine.filter(isLoose).sort((a, b) => b.at - a.at);
   $('c-own').innerHTML = extra.length ? `<h3 id="own-h" tabindex="-1">其他收藏</h3><div class="cards">${extra.map(card).join('')}</div>` : '';
   fillFaces($('v-char')); fillPics($('c-own')); renderCats();
@@ -618,7 +619,7 @@ $('s-cats').onclick = e => { const b = e.target.closest('[data-cat]'); if (b) pi
 $('s-retry').onclick = () => loadChar();
 async function loadChar() {
   const me = ++seq, msg = $('s-msg'), live = () => me === seq;
-  sheet = null; $('s-prog').hidden = true; $('s-grid').textContent = ''; $('s-err').textContent = ''; $('s-work').hidden = $('s-batch').hidden = $('s-edit').hidden = $('s-retry').hidden = true;
+  sheet = null; $('s-prog').hidden = $('s-num').hidden = true; $('s-grid').textContent = ''; $('s-err').textContent = ''; $('s-work').hidden = $('s-batch').hidden = $('s-edit').hidden = $('s-retry').hidden = true;
   msg.dataset.busy = keyOf(); msg.textContent = '正在載入圖片…';
   try {
     const c = catOf(cat); if (!c) throw new Error('還沒有匯入圖庫。請到「更多」選擇圖庫 zip 檔。');
@@ -639,13 +640,13 @@ function findMatch() {
 }
 function findGrid() {
   const have = sheet.cells.filter(c => c.item && inv(c.item.id).held).length, batch = mode === 'batch', edit = mode === 'edit';
-  $('s-prog').hidden = !sheet.cells.length; $('s-prog').style.setProperty('--c', charOf(cur).color); $('s-prog').firstChild.style.width = have / (sheet.cells.length || 1) * 100 + '%';
-  $('s-msg').textContent = !sheet.cells.length ? '這一類還沒有周邊，可以自己新增。' : `${sheet.catName}：${sheet.cells.length} 款中有 ${have} 款。${batch ? '點 ＋ 標出件數，最後一起存。' : edit ? '點一款來修改或刪除圖庫資料。' : '點一款來登錄。'}`;
+  $('s-prog').hidden = $('s-num').hidden = !sheet.cells.length; $('s-num').innerHTML = `<b>${have}</b> / ${sheet.cells.length} 款`; $('s-prog').style.setProperty('--c', charOf(cur).color); $('s-prog').firstChild.style.width = have / (sheet.cells.length || 1) * 100 + '%';
+  $('s-msg').textContent = !sheet.cells.length ? '這一類還沒有周邊，可以自己新增。' : `${sheet.catName}：${batch ? '點 ＋ 標出件數，最後一起存。' : edit ? '點一款來修改或刪除圖庫資料。' : '點一款來登錄。'}`;
   for (const [id, on, a, b] of [['s-batch', batch, '一次登錄多款', '改回單款登錄'], ['s-edit', edit, '管理圖庫', '結束管理']]) { $(id).hidden = false; $(id).setAttribute('aria-pressed', on); $(id).textContent = on ? b : a; }
   $('s-work').hidden = !batch;
   if (batch && !val('s-date') && !$('s-date').dataset.set) { $('s-date').value = today(); $('s-date').dataset.set = 1; }
   $('s-grid').innerHTML = sheet.cells.map((c, k) => {
-    const h = c.item ? inv(c.item.id) : null, tag = h ? `<span class="n">${h.held ? '×' + h.held : h.got ? '曾擁有' : '未入手'}</span>` : '', name = c.name, box = `<span class="cv">${cellPic(c)}</span><b>${esc(name)}</b>${tag}`;
+    const h = c.item ? inv(c.item.id) : null, tag = h ? `<span class="n${h.held ? ' got' : ''}">${h.held ? 'GET ×' + h.held : h.got ? '曾擁有' : '未入手'}</span>` : '', name = c.name, box = `<span class="cv">${cellPic(c)}</span><b>${esc(name)}</b>${tag}`;
     return batch ? `<div class="q s${c.n ? ' on' : ''}">${box}<div class="step"><button type="button" data-k="${k}" data-d="-1" aria-label="${esc(name)} 減一">−</button><output>${c.n}</output><button type="button" data-k="${k}" data-d="1" aria-label="${esc(name)} 加一">＋</button></div></div>`
       : `<button type="button" class="s tile${h?.held ? ' on' : ''}" data-cell="${k}" aria-label="${esc(name)}${edit ? '，修改' : h?.held ? `，持有 ${h.held} 件` : '，登錄'}">${box}</button>`;
   }).join('') + (batch ? '' : '<button type="button" class="s tile add" data-add><span class="cv">＋</span><b>新增周邊</b></button>');
@@ -816,14 +817,14 @@ function renderSummary() {
   const s = calc.sum, un = (n, w) => n ? `<span class="dim">另有 ${n} ${w}</span>` : '';
   $('b-hide').textContent = hide ? '顯示金額' : '隱藏金額';
   const per = CHARS.map(c => ({ c, n: items.reduce((a, i) => a + (i.chars?.includes(c.id) ? inv(i.id).held : 0), 0) })).filter(x => x.n).sort((a, b) => b.n - a.n), max = per[0]?.n;
-  $('sum').innerHTML = `<div class="hero"><span>取得總支出</span><strong>${money(s.spent)}</strong>${s.spentUnknown ? `<small>另有 ${s.spentUnknown} 筆金額不明</small>` : ''}</div>
+  $('sum').innerHTML = `<div class="hero"><span><i aria-hidden="true">TOTAL</i>取得總支出</span><strong>${money(s.spent)}</strong>${s.spentUnknown ? `<small>另有 ${s.spentUnknown} 筆金額不明</small>` : ''}</div>
     <div class="figs">
     <div>售出實收<strong>${money(s.income)}</strong><span class="dim">已售出 ${s.sold} 件</span></div>
     <div>售出損益<strong>${signed(s.gain)}</strong>${un(s.gainUnknown, '筆無法計算')}</div>
     <div>目前庫存成本<strong>${money(s.stock)}</strong>${un(s.stockUnknown, '件成本不明')}</div>
     ${s.due ? `<div class="due">已預訂待收款<strong>${money(s.due)}</strong></div>` : ''}</div>
     <p class="dim">支出含運費、代購費與交換差額。實收已扣手續費與運費。已預訂的售出要等收款後才計入。</p>
-    <h3>各角色持有數</h3>${per.map(x => `<div class="bar"><span>${esc(x.c.name)}</span><i style="--c:${x.c.color};width:${x.n / max * 100}%"></i><span>${x.n} 件</span></div>`).join('') || '<p class="dim">登錄周邊後會顯示在這裡。</p>'}`;
+    <h3>各角色持有數</h3>${per.map(x => `<div class="bar"><span>${esc(x.c.name)}</span><span class="seg"><i style="--c:${x.c.color};width:${x.n / max * 100}%"></i></span><span>${x.n} 件</span></div>`).join('') || '<p class="dim">登錄周邊後會顯示在這裡。</p>'}`;
 }
 
 /* ---------- 備份 ---------- */
@@ -921,7 +922,6 @@ $('empty').innerHTML = `<h2>還沒有收藏</h2><p class="lead">從圖鑑選一�
 const sysDark = matchMedia('(prefers-color-scheme:dark)'), isDark = () => (document.documentElement.dataset.theme || (sysDark.matches ? 'dark' : 'light')) === 'dark';
 function renderTheme() {
   const d = isDark(); $('b-theme').setAttribute('aria-checked', d); $('b-theme').title = d ? '切換成淺色' : '切換成深色';
-  document.querySelector('meta[name=theme-color]').content = d ? '#0d5a55' : '#33ccbb';
 }
 $('b-theme').onclick = () => { const t = isDark() ? 'light' : 'dark'; document.documentElement.dataset.theme = t; ls.set('theme', t); renderTheme(); };
 sysDark.addEventListener('change', renderTheme); renderTheme();

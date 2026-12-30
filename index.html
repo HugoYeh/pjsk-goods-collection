@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>世界計畫周邊圖鑑</title>
+<meta name="description" content="世界計畫周邊收藏圖鑑與庫存帳本。資料只存在你的瀏覽器。">
+<meta name="theme-color" content="#33ccbb">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="band">
+  <div class="top">
+    <h1>周邊圖鑑</h1>
+    <dl id="counts"></dl>
+  </div>
+  <nav class="scroll" aria-label="主選單">
+    <a href="#album">圖鑑</a><a href="#quick">整套登錄</a><a href="#records">進出紀錄</a><a href="#summary">收支總覽</a><a href="#backup">備份</a>
+  </nav>
+</header>
+<p id="status" class="band" role="status">正在讀取你的收藏…</p>
+<main class="band">
+  <section id="v-album">
+    <div id="empty" hidden></div>
+    <div id="albumbox">
+      <div class="tools">
+        <input id="f-q" type="search" placeholder="搜尋名稱、角色、系列、收納位置" aria-label="搜尋">
+        <button id="b-new" class="main">新增品項</button>
+      </div>
+      <div id="units" class="chips scroll" role="group" aria-label="團體"></div>
+      <div class="filters">
+        <select id="f-char" aria-label="角色"></select>
+        <select id="f-type" aria-label="種類"></select>
+        <select id="f-series" aria-label="系列"></select>
+        <select id="f-own" aria-label="持有狀態">
+          <option value="">全部狀態</option><option value="held">持有中</option><option value="spare">有可交換</option><option value="none">未入手</option><option value="gone">曾擁有</option>
+        </select>
+        <select id="f-sort" aria-label="排序">
+          <option value="new">最近新增</option><option value="series">依系列</option><option value="char">依角色</option><option value="held">持有數多到少</option>
+        </select>
+      </div>
+      <p id="found" class="dim"></p>
+      <div id="grid"></div>
+      <button id="more" hidden>顯示更多</button>
+    </div>
+  </section>
+
+  <section id="v-quick" hidden>
+    <h2>整套登錄</h2>
+    <p class="lead">一次登記整個系列或一盒盲抽。數量 0 的款式會以「未入手」留在圖鑑裡。</p>
+    <form id="qform">
+      <div class="fields">
+        <label>要登錄到<select id="q-mode"><option value="new">建立新系列</option><option value="old">已有的系列（再買、再抽）</option></select></label>
+        <label id="q-serieswrap">系列名稱<input id="q-series" placeholder="例如：2026 生日徽章"></label>
+        <label id="q-pickwrap" hidden>選擇系列<select id="q-pick"></select></label>
+        <label id="q-typewrap">種類<input id="q-type" list="dl-type" value="徽章"></label>
+      </div>
+      <div id="q-units" class="chips"></div>
+      <div id="qgrid"></div>
+      <h3>這次取得</h3>
+      <div class="fields">
+        <label>取得方式<select id="q-way"></select></label>
+        <label>日期<input id="q-date" type="date"></label>
+        <label>整筆總價<input id="q-total" inputmode="decimal" placeholder="不記得可留空"></label>
+        <label>幣別<select id="q-cur"><option value="TWD">台幣</option><option value="JPY">日圓</option></select></label>
+        <label id="q-ratewrap" hidden>匯率（1 日圓＝台幣）<input id="q-rate" inputmode="decimal"></label>
+        <label>運費、代購費（台幣）<input id="q-fee" inputmode="decimal"></label>
+        <label>店家或來源<input id="q-party" list="dl-party"></label>
+      </div>
+      <p id="q-sum" class="dim" role="status"></p>
+      <p id="q-err" class="err" role="alert"></p>
+      <button class="main" id="q-save">登錄</button>
+    </form>
+  </section>
+
+  <section id="v-records" hidden>
+    <h2>進出紀錄</h2>
+    <div class="filters">
+      <select id="r-kind" aria-label="紀錄類型"><option value="">全部紀錄</option><option value="in">取得</option><option value="swap">交換</option><option value="sell">售出</option><option value="out">贈送與遺失</option><option value="open">售出未完成</option></select>
+      <select id="r-year" aria-label="年份"></select>
+    </div>
+    <div id="rlist"></div>
+    <button id="r-more" hidden>顯示更多</button>
+  </section>
+
+  <section id="v-summary" hidden>
+    <div class="row"><h2>收支總覽</h2><button id="b-hide"></button></div>
+    <div id="sum"></div>
+  </section>
+
+  <section id="v-backup" hidden>
+    <h2>備份</h2>
+    <p class="lead">資料和照片只存在這個瀏覽器。清除瀏覽資料、換手機或換電腦都不會自動帶過去，請定期下載備份。</p>
+    <p id="b-last"></p>
+    <div class="acts">
+      <button id="x-json" class="main">下載完整備份（JSON）</button>
+      <button id="x-items">下載庫存表格（CSV）</button>
+      <button id="x-txs">下載進出紀錄（CSV）</button>
+    </div>
+    <p class="dim">完整備份包含照片，可在另一台裝置還原。CSV 可用 Excel 或 Google 試算表開啟，但不能用來還原。</p>
+    <h3>從備份還原</h3>
+    <p>同一筆資料會改回備份裡的內容，備份後才新增的資料會保留。</p>
+    <label class="file">選擇備份檔<input id="i-file" type="file" accept=".json,application/json"></label>
+    <p id="i-msg" role="status"></p>
+    <button id="i-go" class="main" hidden>開始還原</button>
+  </section>
+</main>
+<footer class="band dim">非官方的粉絲自製工具，與遊戲營運及權利方無關。</footer>
+<datalist id="dl-type"></datalist><datalist id="dl-series"></datalist><datalist id="dl-loc"></datalist><datalist id="dl-party"></datalist>
+<dialog id="detail" aria-label="品項內容"></dialog>
+<dialog id="form" aria-label="編輯"></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="js/engine.js"></script>
+<script src="js/data.js"></script>
+<script src="js/store.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -19,7 +19,7 @@
     <dl id="counts"></dl>
   </div>
   <nav class="scroll" aria-label="主選單">
-    <a href="#home">圖鑑</a><a href="#album">我的收藏</a><a href="#records">進出紀錄</a><a href="#summary">收支總覽</a><a href="#tools">更多</a>
+    <a href="#home"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg><span>圖鑑</span></a><a href="#album"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 8 2.2C20 15.2 12 20 12 20z"/></svg><span>我的收藏</span></a><a href="#records"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5h15m-4-4 4 4-4 4M20 15.5H5m4-4-4 4 4 4"/></svg><span>進出紀錄</span></a><a href="#summary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16v-4M12 16V6M17 16V9.5"/></svg><span>收支總覽</span></a><a href="#tools"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.6"/></svg><span>更多</span></a>
   </nav>
 </header>
 <p id="status" class="band" role="status">正在讀取你的收藏…</p>
@@ -35,8 +35,8 @@
   <section id="v-char" hidden>
     <nav id="strip" class="scroll" aria-label="切換角色"></nav>
     <div id="chead"></div>
-    <div id="s-types" class="chips" role="group" aria-label="種類"></div>
-    <div id="s-cats" class="chips" role="group" aria-label="類別"></div>
+    <div id="s-types" class="chips swipe" role="group" aria-label="種類"></div>
+    <div id="s-cats" class="chips swipe" role="group" aria-label="類別"></div>
     <div class="row"><p id="s-msg" role="status"></p><div class="acts"><button type="button" id="s-batch" aria-pressed="false" hidden>一次登錄多款</button><button type="button" id="s-edit" aria-pressed="false" hidden>管理圖庫</button></div></div>
     <p id="s-err" class="err" role="alert"></p>
     <button type="button" id="s-retry" hidden>重新載入</button>
@@ -102,8 +102,8 @@
         <input id="f-q" type="search" placeholder="搜尋名稱、角色、系列、收納位置" aria-label="搜尋">
         <button id="b-new" class="main">新增品項</button>
       </div>
-      <div id="units" class="chips scroll" role="group" aria-label="團體"></div>
-      <div class="filters">
+      <div class="fbar"><button type="button" id="b-filter" aria-expanded="false" aria-controls="filters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg>篩選<em hidden></em></button><div id="units" class="chips scroll" role="group" aria-label="團體"></div></div>
+      <div class="filters" id="filters">
         <select id="f-char" aria-label="角色"></select>
         <select id="f-type" aria-label="種類"></select>
         <select id="f-series" aria-label="系列"></select>
@@ -113,6 +113,7 @@
         <select id="f-sort" aria-label="排序">
           <option value="new">最近新增</option><option value="series">依系列</option><option value="char">依角色</option><option value="held">持有數多到少</option>
         </select>
+        <button type="button" id="b-clear" hidden>清除篩選</button>
       </div>
       <p id="found" class="dim"></p>
       <div id="grid"></div>

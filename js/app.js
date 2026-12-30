@@ -369,6 +369,7 @@ function renderAlbum() {
   });
   const ci = i => { const n = CHARS.findIndex(c => c.id === i.chars?.[0]); return n < 0 ? 99 : n; };
   list.sort({ new: (a, b) => b.at - a.at, series: (a, b) => (a.series || '\uffff').localeCompare(b.series || '\uffff', 'zh-Hant') || ci(a) - ci(b), char: (a, b) => ci(a) - ci(b), held: (a, b) => inv(b.id).held - inv(a.id).held }[so]);
+  const used = [ch, ty, se, own].filter(Boolean).length; $('b-clear').hidden = !used; $('b-filter').querySelector('em').hidden = !used; $('b-filter').querySelector('em').textContent = used;
   $('found').textContent = list.length ? `${list.length} 款` : '沒有符合的周邊，試著放寬篩選。';
   $('grid').innerHTML = list.slice(0, shown).map(card).join('');
   $('more').hidden = list.length <= shown;
@@ -607,6 +608,8 @@ function renderCats() {
   const n = f => mine.filter(i => { const c = catOf(i.src.key.split('/')[1]); return c && f(c); }).reduce((s, i) => s + inv(i.id).held, 0), t = catOf(cat).type, own = items.filter(i => isLoose(i) && i.chars?.includes(cur)).length;
   $('s-types').innerHTML = [...new Set(list.map(s => s.type))].map(x => chip('type', x, x === t, x, n(c => c.type === x))).join('') + (own ? `<button type="button" data-own-jump>其他收藏<em>${own}</em></button>` : '');
   $('s-cats').innerHTML = list.filter(s => s.type === t).map(s => chip('cat', s.id, s.id === cat, s.name, n(c => c.id === s.id))).join('');
+  // 手機上分類是可左右滑的單排，把選中的捲到中間
+  for (const id of ['s-types', 's-cats']) { const e = $(id), b = e.querySelector('[aria-pressed=true]'); if (b) e.scrollLeft += b.getBoundingClientRect().left - e.getBoundingClientRect().left - (e.clientWidth - b.offsetWidth) / 2; }
 }
 const pick = c => { cat = c; ls.set('cat', c); renderCats(); loadChar(); };
 $('s-types').onclick = e => { if (e.target.closest('[data-own-jump]')) { $('own-h').scrollIntoView({ block: 'start' }); $('own-h').focus(); return; } const b = e.target.closest('[data-type]'); if (b) pick(cats().find(s => s.type === b.dataset.type).id); };
@@ -924,6 +927,8 @@ $('b-new').onclick = () => openForm('item');
 $('q-way').innerHTML = opts(Object.entries(IN_WAYS), 'buy'); $('q-rate').value = ls.get('rate') || '';
 $('units').onclick = e => { const b = e.target.closest('[data-u]'); if (b) { unit = b.dataset.u; $('f-char').value = ''; shown = 120; render(); } };
 for (const id of ['f-q', 'f-char', 'f-type', 'f-series', 'f-own', 'f-sort']) $(id).oninput = () => { shown = 120; renderAlbum(); };
+$('b-filter').onclick = () => { const on = $('filters').classList.toggle('open'); $('b-filter').setAttribute('aria-expanded', on); };
+$('b-clear').onclick = () => { for (const id of ['f-char', 'f-type', 'f-series', 'f-own']) $(id).value = ''; shown = 120; renderAlbum(); $('f-char').focus(); };
 $('more').onclick = () => { shown += 120; renderAlbum(); };
 $('r-kind').onchange = $('r-year').onchange = () => { rshown = 100; renderRecords(); };
 $('r-more').onclick = () => { rshown += 100; renderRecords(); };

@@ -19,7 +19,7 @@
     <dl id="counts"></dl>
   </div>
   <nav class="scroll" aria-label="主選單">
-    <a href="#album">圖鑑</a><a href="#quick">整套登錄</a><a href="#crop">切圖</a><a href="#records">進出紀錄</a><a href="#summary">收支總覽</a><a href="#backup">備份</a>
+    <a href="#album">圖鑑</a><a href="#quick">整套登錄</a><a href="#find">找圖登錄</a><a href="#crop">切圖</a><a href="#records">進出紀錄</a><a href="#summary">收支總覽</a><a href="#backup">備份</a>
   </nav>
 </header>
 <p id="status" class="band" role="status">正在讀取你的收藏…</p>
@@ -75,6 +75,32 @@
       <p id="q-err" class="err" role="alert"></p>
       <button class="main" id="q-save">登錄</button>
     </form>
+  </section>
+
+  <section id="v-find" hidden>
+    <h2>找圖登錄</h2>
+    <p class="lead">選角色和類別，就會載入整理好的周邊圖。點 ＋ 標出你有幾件，圖片會一起存進圖鑑。</p>
+    <div class="fields">
+      <label>角色<select id="s-char"></select></label>
+      <label>類別<select id="s-cat"></select></label>
+      <label id="s-subwrap" hidden>服裝團體<select id="s-sub"></select></label>
+      <button type="button" class="main" id="s-load">載入圖片</button>
+    </div>
+    <p class="dim">圖片來自 <a href="https://luki-dex.github.io/prsk-good/" target="_blank" rel="noopener noreferrer">世界計畫週邊圖鑑</a>，由玩家 luki-dex 整理，只供自己查看。每次載入約 1–5 MB，需要網路。</p>
+    <p id="s-msg" role="status"></p>
+    <p id="s-err" class="err" role="alert"></p>
+    <div id="s-work" hidden>
+      <div id="s-grid"></div>
+      <label class="check"><input id="s-all" type="checkbox">沒有的款式也加進圖鑑，標為「未入手」</label>
+      <h3>這次取得</h3>
+      <div class="fields">
+        <label>日期（不記得可清空）<input id="s-date" type="date"></label>
+        <label>整筆總價（台幣）<input id="s-total" inputmode="decimal" placeholder="不記得可留空"></label>
+        <label>店家或來源<input id="s-party" list="dl-party"></label>
+      </div>
+      <p class="dim">總價會依件數平均分攤。日圓、運費或其他取得方式，存好後可以逐筆修改。</p>
+      <button type="button" class="main" id="s-save">存進圖鑑</button>
+    </div>
   </section>
 
   <section id="v-crop" hidden>
@@ -138,6 +164,7 @@
 <dialog id="form" aria-label="編輯"></dialog>
 <div id="toast" role="status" hidden></div>
 <script src="js/engine.js"></script>
+<script src="js/sheet.js"></script>
 <script src="js/data.js"></script>
 <script src="js/store.js"></script>
 <script src="js/app.js"></script>

@@ -372,6 +372,104 @@ $('qform').onsubmit = e => { e.preventDefault(); guard($('q-save'), $('q-err'), 
   toast(`已登錄 ${rows.length} 款，取得 ${qtys.reduce((a, b) => a + b, 0)} 件`);
 }); };
 
+/* ---------- 找圖登錄 ---------- */
+let src = null, srcWait = null, sheet = null; // sheet: {im, cells:[{...格子, sig, item, n}], char, cat, sub}
+const netErr = '載入不到圖片，請確認網路後再試一次。來源網站也可能暫時無法使用。';
+async function findInit() {
+  if (!val('s-char')) $('s-char').innerHTML = opts(CHARS.map(c => [c.id, c.name]));
+  if (!val('s-date') && !sheet) $('s-date').value = today();
+  if (sheet) { findMatch(); findGrid(); }
+  if (src || srcWait) return;
+  $('s-load').disabled = true;
+  try {
+    srcWait = fetch(SOURCE + 'config.json').then(r => { if (!r.ok) throw 0; return r.json(); });
+    src = await srcWait; $('s-err').textContent = '';
+    $('s-cat').innerHTML = opts([...src.series].sort((a, b) => a.order - b.order).map(s => [s.id, s.name])); findSub();
+  } catch { src = null; $('s-err').textContent = netErr + '重新切換到這一頁會再試一次。'; }
+  srcWait = null; $('s-load').disabled = !src;
+}
+const srcEntry = () => { const k = Object.keys(src.images).find(k => k.replace(/^\d+_/, '') === val('s-char')); return k && src.images[k][val('s-cat')]; };
+function findSub() {
+  const e = src && srcEntry(), s = src?.series.find(s => s.id === val('s-cat')), names = Object.fromEntries((s?.subCategories?.options || []).map(o => [o.id, o.name]));
+  const subs = e && typeof e === 'object' ? Object.keys(e).filter(k => k !== 'base') : [];
+  $('s-subwrap').hidden = !subs.length;
+  $('s-sub').innerHTML = opts([['', '全部'], ...subs.map(k => [k, names[k] || k])]);
+}
+// 8×8 灰階縮圖，用來認出已經登錄過的同一款
+function sigOf(im, c) {
+  const k = document.createElement('canvas'); k.width = k.height = 8; const g = k.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingQuality = 'high'; g.drawImage(im, c.x, c.y, c.w, c.h, 0, 0, 8, 8);
+  const d = g.getImageData(0, 0, 8, 8).data, o = []; for (let i = 0; i < 256; i += 4) o.push(Math.round((d[i] + d[i + 1] + d[i + 2]) / 3)); return o;
+}
+const sigDiff = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / 64;
+function findMatch() {
+  const key = [sheet.char, sheet.cat, sheet.sub].join('/'), mine = items.filter(i => i.src?.key === key), used = new Set();
+  sheet.cells.forEach(c => c.item = null);
+  sheet.cells.forEach((c, k) => { const i = mine.find(i => i.src.k === k && sigDiff(i.src.sig, c.sig) < 6); if (i) { c.item = i; used.add(i.id); } });
+  sheet.cells.forEach(c => { if (c.item) return; const i = mine.find(i => !used.has(i.id) && sigDiff(i.src.sig, c.sig) < 2); if (i) { c.item = i; used.add(i.id); } });
+}
+$('s-load').onclick = () => guard($('s-load'), $('s-err'), async () => {
+  const e = srcEntry(), path = typeof e === 'string' ? e : e?.[val('s-sub') || 'base'];
+  $('s-work').hidden = true; sheet = null;
+  if (!path || !/^images\/[\w./-]+$/.test(path) || path.includes('..')) throw new Error('這個角色沒有這個類別的圖。');
+  $('s-msg').textContent = '正在載入圖片…';
+  let im, u;
+  try {
+    const r = await fetch(SOURCE + path);
+    if (r.status === 404) throw new Error('404');
+    if (!r.ok) throw 0;
+    const size = +r.headers.get('content-length'), rd = r.body.getReader(), parts = []; let got = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; $('s-msg').textContent = `正在載入圖片… ${(got / 1e6).toFixed(1)}${size ? ' / ' + (size / 1e6).toFixed(1) : ''} MB`; }
+    u = URL.createObjectURL(new Blob(parts)); im = new Image(); im.src = u; await im.decode();
+  } catch (x) { $('s-msg').textContent = ''; throw new Error(x?.message === '404' ? '這個角色沒有這個類別的圖。' : netErr); }
+  $('s-msg').textContent = '正在辨識每一款…';
+  const c = document.createElement('canvas'), W = c.width = im.naturalWidth, H = c.height = im.naturalHeight, g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(im, 0, 0); const cells = Sheet.findCells(g.getImageData(0, 0, W, H).data, W, H);
+  URL.revokeObjectURL(u); $('s-msg').textContent = '';
+  if (!cells.length) throw new Error('這張圖裡認不出周邊格子，可能還沒有內容，或來源改了版面。');
+  sheet = { im: c, cells: cells.map(x => ({ ...x, n: 0, sig: sigOf(c, x) })), char: val('s-char'), cat: val('s-cat'), sub: val('s-sub'), catName: $('s-cat').selectedOptions[0].text };
+  $('s-work').hidden = false; findMatch(); findGrid();
+});
+// 把圖片和下方的文字說明畫在一起
+function cellCanvas(c, max = 700) {
+  const W = c.w, hs = c.caps.map(p => p.h * Math.min(1, W / p.w)), H = c.h + hs.reduce((a, b) => a + b, 0), k = Math.min(2, max / Math.max(W, H));
+  const v = document.createElement('canvas'); v.width = Math.round(W * k); v.height = Math.round(H * k);
+  const g = v.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, v.width, v.height); g.scale(k, k); g.imageSmoothingQuality = 'high';
+  g.drawImage(sheet.im, c.x, c.y, c.w, c.h, 0, 0, c.w, c.h);
+  let y = c.h; c.caps.forEach((p, i) => { const s = hs[i] / p.h; g.drawImage(sheet.im, p.x, p.y, p.w, p.h, (W - p.w * s) / 2, y, p.w * s, hs[i]); y += hs[i]; });
+  return v;
+}
+function findGrid() {
+  $('s-msg').textContent = `${charOf(sheet.char).name}的${sheet.catName}，共 ${sheet.cells.length} 款。`;
+  $('s-grid').innerHTML = sheet.cells.map((c, k) => `<div class="q s${c.n ? ' on' : ''}"><div class="cv"></div><small>${c.item ? `已登錄，持有 ${inv(c.item.id).held}` : '&nbsp;'}</small><div class="step"><button type="button" data-k="${k}" data-d="-1" aria-label="第 ${k + 1} 款減一">−</button><output>${c.n}</output><button type="button" data-k="${k}" data-d="1" aria-label="第 ${k + 1} 款加一">＋</button></div></div>`).join('');
+  $('s-grid').querySelectorAll('.cv').forEach((e, k) => e.append(cellCanvas(sheet.cells[k], 260)));
+  findSum();
+}
+const findSum = () => { const n = sheet.cells.reduce((s, c) => s + c.n, 0); $('s-save').textContent = n ? `存進圖鑑（${n} 件）` : '存進圖鑑'; };
+$('s-grid').onclick = e => {
+  const b = e.target.closest('[data-k]'); if (!b) return;
+  const c = sheet.cells[b.dataset.k], box = b.closest('.q'); c.n = Math.max(0, c.n + +b.dataset.d);
+  box.querySelector('output').textContent = c.n; box.classList.toggle('on', c.n > 0); findSum();
+};
+$('s-char').onchange = $('s-cat').onchange = () => src && findSub();
+$('s-save').onclick = () => guard($('s-save'), $('s-err'), async () => {
+  const all = $('s-all').checked, use = sheet.cells.map((c, k) => ({ c, k })).filter(x => x.c.n || (all && !x.c.item)), got = use.filter(x => x.c.n), at = Date.now(), ops = [];
+  if (!use.length) throw new Error('請先點 ＋ 選擇你有的款式。');
+  const total = numF('s-total', '金額'), totals = Engine.split(total, got.map(x => x.c.n)), ch = charOf(sheet.char);
+  const type = SOURCE_TYPES.find(([p]) => sheet.cat.startsWith(p))?.[1] || '其他', sub = sheet.sub ? $('s-sub').querySelector(`option[value="${CSS.escape(sheet.sub)}"]`)?.text : '';
+  for (const { c, k } of use) {
+    c.id = c.item?.id || uid();
+    if (c.item) continue;
+    const blob = await new Promise((ok, no) => cellCanvas(c).toBlob(b => b ? ok(b) : no(new Error('圖片處理失敗，請再試一次。')), 'image/jpeg', .88)), ph = uid();
+    ops.push(['put', 'photos', { id: ph, blob }], ['put', 'items', { id: c.id, at: at - k, name: `${sheet.catName} ${ch.name} ${k + 1}`, type, series: sheet.catName + (sub ? ' ' + sub : ''), chars: [ch.id], keep: 1, loc: '', note: '', url: '', photo: ph, src: { key: [sheet.char, sheet.cat, sheet.sub].join('/'), k, sig: c.sig } }]);
+  }
+  got.forEach(({ c }, i) => ops.push(['put', 'txs', { id: uid(), at: at + i, k: 'in', way: 'buy', item: c.id, qty: c.n, date: val('s-date'), total: totals[i], cur: 'TWD', rate: null, fee: null, party: val('s-party'), cond: CONDS[0], note: '' }]));
+  const n = got.reduce((s, x) => s + x.c.n, 0);
+  sheet.cells.forEach(c => c.n = 0); $('s-total').value = '';
+  await commit(ops); keepSafe();
+  toast(`已存進圖鑑：${use.length} 款，取得 ${n} 件`);
+});
+
 /* ---------- 切圖 ---------- */
 // 座標都是相對原圖的比例 0–1；frame 是外框，boxes 是每一格
 let frame = { x: .03, y: .03, r: .97, b: .97 }, boxes = [], pickFor = [], cropUrl;
@@ -503,7 +601,8 @@ $('i-file').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   try {
     const d = JSON.parse(await f.text()), id = r => typeof r?.id === 'string' && r.id, q = n => Number.isInteger(n) && n > 0, s = (o, ...ks) => ks.every(k => o[k] == null || typeof o[k] === 'string');
-    const okItem = i => id(i) && typeof i.name === 'string' && s(i, 'type', 'series', 'loc', 'note', 'photo', 'url') && (i.chars == null || Array.isArray(i.chars));
+    const okItem = i => id(i) && typeof i.name === 'string' && s(i, 'type', 'series', 'loc', 'note', 'photo', 'url') && (i.chars == null || Array.isArray(i.chars))
+      && (i.src == null || (typeof i.src.key === 'string' && Array.isArray(i.src.sig) && i.src.sig.length === 64));
     const okTx = t => id(t) && typeof t.item === 'string' && q(t.qty) && s(t, 'date', 'party', 'note', 'place', 'lot', 'cond')
       && (t.k === 'in' ? t.way in IN_WAYS : t.k === 'out' ? t.way in OUT_WAYS : t.k === 'swap' && typeof t.inItem === 'string' && q(t.inQty));
     if (d.app !== 'pjsk-goods' || d.v !== 1 || !d.items.every(okItem) || !d.txs.every(okTx) || !d.photos.every(p => id(p) && /^data:image\/[a-z]+;base64,/.test(p.data))) throw 0;
@@ -525,7 +624,7 @@ function renderBackupNote() {
 }
 
 /* ---------- 畫面切換 ---------- */
-const VIEWS = ['album', 'quick', 'crop', 'records', 'summary', 'backup'];
+const VIEWS = ['album', 'quick', 'find', 'crop', 'records', 'summary', 'backup'];
 function render() {
   const h = location.hash.slice(1), v = VIEWS.includes(h) ? h : 'album';
   VIEWS.forEach(x => $('v-' + x).hidden = x !== v);
@@ -541,14 +640,16 @@ function render() {
   dl('dl-type', [...TYPES, ...uniq(i => i.type)]); dl('dl-series', uniq(i => i.series)); dl('dl-loc', uniq(i => i.loc)); dl('dl-party', txs.map(t => t.party));
   if (v === 'album') renderAlbum();
   if (v === 'quick') { if (!val('q-date')) $('q-date').value = today(); renderQuick(); }
+  if (v === 'find') findInit();
   if (v === 'crop') cropMap();
   if (v === 'records') renderRecords();
   if (v === 'summary') renderSummary();
   renderBackupNote();
   if (detailId && $('detail').open) openDetail(detailId);
 }
-$('empty').innerHTML = `<div class="wall">${CHARS.map((c, k) => art([c.id], TYPES[[0, 1, 0, 2, 3, 0, 4][k % 7]])).join('')}</div><h2>把你的第一件周邊放進來</h2><p class="lead">可以一件一件新增，也可以一次建立整個系列，再點選抽到幾個。資料和照片都只留在這個瀏覽器。</p><div class="acts"><button class="main" id="e-new">新增第一件</button><button id="e-quick">整套登錄</button><button id="e-import">從備份還原</button></div>`;
+$('empty').innerHTML = `<div class="wall">${CHARS.map((c, k) => art([c.id], TYPES[[0, 1, 0, 2, 3, 0, 4][k % 7]])).join('')}</div><h2>把你的第一件周邊放進來</h2><p class="lead">從現成的周邊圖裡點選你有的款式最快，也可以自己新增或一次建立整個系列。資料和照片都只留在這個瀏覽器。</p><div class="acts"><button class="main" id="e-find">找圖登錄</button><button id="e-new">自己新增</button><button id="e-quick">整套登錄</button><button id="e-import">從備份還原</button></div>`;
 $('e-new').onclick = $('b-new').onclick = () => openForm('item');
+$('e-find').onclick = () => location.hash = 'find';
 $('e-quick').onclick = () => location.hash = 'quick'; $('e-import').onclick = () => location.hash = 'backup';
 $('q-way').innerHTML = opts(Object.entries(IN_WAYS), 'buy'); $('q-rate').value = ls.get('rate') || '';
 $('units').onclick = e => { const b = e.target.closest('[data-u]'); if (b) { unit = b.dataset.u; $('f-char').value = ''; shown = 120; render(); } };

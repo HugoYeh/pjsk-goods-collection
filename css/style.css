@@ -72,3 +72,7 @@ footer{padding-bottom:32px}#b-last{font-weight:700}
 .box{position:absolute;border:2px solid #fff;outline:2px solid #c90b55;color:#fff;font-weight:900;font-size:14px;line-height:1;padding:3px;text-shadow:0 0 3px #000,0 0 3px #000;cursor:move;touch-action:none}
 .hnd{position:absolute;width:44px;height:44px;min-height:0;padding:0;margin:-22px;border:0;background:radial-gradient(#c90b55 0 9px,#fff 10px 12px,#0000 13px);cursor:nwse-resize;touch-action:none}
 #c-map{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px 12px;margin-bottom:20px}#c-map canvas{display:block;width:120px;height:120px;background:var(--soft);border-radius:10px;margin-bottom:4px}
+#s-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:18px 12px;margin:16px 0;align-items:end}
+.s .cv{padding:4px;border-radius:10px;border:3px solid transparent;background:#fff;display:grid;place-items:center}.s canvas{max-width:100%;max-height:230px;display:block}.s.on .cv{border-color:#c90b55}.s small{color:var(--dim);font-size:13px}
+.check{display:flex;gap:10px;align-items:center;min-height:44px}.check input{width:22px;min-height:22px;margin:0;flex:none}
+.pic{position:relative}.pic img{position:absolute;inset:0}

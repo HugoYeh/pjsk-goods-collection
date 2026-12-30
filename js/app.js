@@ -419,34 +419,33 @@ $('qform').onsubmit = e => { e.preventDefault(); guard($('q-save'), $('q-err'), 
 }); };
 
 /* ---------- 圖庫 ---------- */
-// 內建圖庫在 library 資料夾（唯讀）；使用者的修改存在 lib：
+// 內建圖庫由使用者匯入（js/library.js），平常唯讀；使用者的修改存在 lib，匯入新包不會動到：
 //   {id: 內建編號, name?, photo?, del?} 修改或刪除內建款式、{id, own, char, cat, name, photo?, url} 自己新增的款式、{id, kind: 'cat', name, type} 自訂類別
-const BASE = self.LIB || { cats: [], items: {} };
-BASE.cats = BASE.cats.filter(([id]) => !SKIP_CATS.includes(id));
-for (const x of Object.values(BASE.items)) SKIP_CATS.forEach(id => delete x[id]);
+let BASE = { cats: [], items: {}, faces: {} }, baseIds = new Set();
+async function loadLib() {
+  BASE = await Store.get('meta', 'lib') || { cats: [], items: {}, faces: {} }; baseIds = new Set();
+  for (const [ch, x] of Object.entries(BASE.items)) for (const [ct, rows] of Object.entries(x)) for (const [h] of rows) baseIds.add(`${ch}/${ct}/${h}`);
+  packs.clear(); faces.clear(); sheet = null;
+}
 const cats = () => [...BASE.cats.map(([id, name]) => ({ id, name, type: SOURCE_TYPES.find(([p]) => id.startsWith(p))?.[1] || '其他' })), ...lib.filter(r => r.kind === 'cat').sort((a, b) => a.at - b.at)];
 const catOf = id => cats().find(c => c.id === id);
 const packs = new Map();
-self.LIBPACK = (key, rows) => packs.get(key)?.ok(rows);
-function getPack(key) { // 用 script 載入，直接開啟檔案時也能讀
+function getPack(key) { // 一個角色的一類：圖片鍵 → {blob, url, sig}
   let p = packs.get(key);
   if (!p) {
-    p = {}; p.wait = new Promise((ok, no) => {
-      const e = document.createElement('script'); p.ok = ok; e.src = `library/${key}.js`;
-      e.onload = () => e.remove(); e.onerror = () => { e.remove(); packs.delete(key); no(new Error('讀不到圖庫圖片。請確認 library 資料夾和這個檔案放在同一個資料夾裡。')); };
-      document.head.append(e);
-    });
+    p = Store.under('limg', key + '/').then(rows => new Map(rows.map(r => { const blob = new Blob([r.data], { type: 'image/webp' }); return [r.id, { blob, url: URL.createObjectURL(blob), sig: Array.from(atob(r.sig || ''), c => c.charCodeAt(0)) }]; })));
+    p.catch(() => packs.delete(key));
   }
   packs.delete(key); packs.set(key, p); // 只留最近看過的幾包，避免佔用太多記憶體
-  if (packs.size > 12) packs.delete(packs.keys().next().value);
-  return p.wait;
+  if (packs.size > 12) { const [k, old] = packs.entries().next().value; packs.delete(k); old.then(m => m.forEach(x => URL.revokeObjectURL(x.url)), () => {}); }
+  return p;
 }
-function entries(ch, cat, rows = []) {
-  const base = (BASE.items[ch]?.[cat] || []).map(([h, name], k) => { const id = `${ch}/${cat}/${h}`, o = libMap.get(id), x = rows[k]; return { id, k, name: o?.name || name, base: name, photo: o?.photo, edited: !!o, del: o?.del, url: '', pic: x && 'data:image/webp;base64,' + x[1], sig: x && Array.from(atob(x[0]), c => c.charCodeAt(0)) }; });
+function entries(ch, cat, rows = new Map()) {
+  const base = (BASE.items[ch]?.[cat] || []).map(([h, name, sum], k) => { const id = `${ch}/${cat}/${h}`, o = libMap.get(id), x = rows.get(`${id}/${sum}`); return { id, k, name: o?.name || name, base: name, photo: o?.photo, edited: !!o, del: o?.del, url: '', pic: x?.url, blob: x?.blob, sig: x?.sig.length === 64 ? x.sig : null }; });
   return [...base.filter(e => !e.del), ...lib.filter(r => r.own && r.char === ch && r.cat === cat).sort((a, b) => a.at - b.at).map(r => ({ ...r, k: -1 }))];
 }
 const cellPic = c => c.photo ? `<img data-ph="${esc(c.photo)}" alt="">` : c.pic ? `<img src="${c.pic}" alt="" decoding="async">` : art([sheet?.char], sheet?.type);
-const cellBlob = async c => c.photo ? (await Store.get('photos', c.photo))?.blob : c.pic ? fromData(c.pic) : null;
+const cellBlob = async c => c.photo ? (await Store.get('photos', c.photo))?.blob : c.blob || null;
 const catFields = sel => `<label>類別<select id="l-cat">${opts([...cats().map(c => [c.id, c.name]), ['+', '＋ 建立新類別']], sel)}</select></label>
   <label data-newcat>新類別名稱<input id="l-catname" placeholder="例如：六週年徽章"></label><label data-newcat>種類<input id="l-cattype" list="dl-type" value="徽章"></label>`;
 function catF(p, ops) { // 讀類別欄位，需要時建立新類別
@@ -492,8 +491,8 @@ async function resetLib(c) { // 內建款式改回原本的名稱與圖片
   const o = libMap.get(c.id); sheet = null; await commit([['del', 'lib', c.id], ...(o?.photo ? [['del', 'photos', o.photo]] : [])]); $('form').close(); toast('已改回原本的內容');
 }
 function renderTools() {
-  const total = CHARS.reduce((n, c) => n + Object.values(BASE.items[c.id] || {}).reduce((a, x) => a + x.length, 0), 0), own = lib.filter(r => r.own), mine = lib.filter(r => r.kind === 'cat'), gone = lib.filter(r => r.del);
-  $('lib-n').textContent = `內建 ${total.toLocaleString('en-US')} 款，自己新增 ${own.length} 款${gone.length ? `，已刪除 ${gone.length} 款` : ''}。`;
+  const total = CHARS.reduce((n, c) => n + Object.values(BASE.items[c.id] || {}).reduce((a, x) => a + x.length, 0), 0), own = lib.filter(r => r.own), mine = lib.filter(r => r.kind === 'cat'), gone = lib.filter(r => r.del && baseIds.has(r.id));
+  $('lib-n').textContent = !BASE.version ? `還沒有匯入圖庫。自己新增 ${own.length} 款。` : `圖庫版本 ${BASE.version}。內建 ${total.toLocaleString('en-US')} 款，自己新增 ${own.length} 款${gone.length ? `，已刪除 ${gone.length} 款` : ''}。`;
   $('lib-cats').innerHTML = mine.map(c => `<button type="button" class="rec" data-cat-edit="${esc(c.id)}"><b>${esc(c.name)}</b><span class="amt">${own.filter(r => r.cat === c.id).length} 款</span><small>${esc(c.type)}</small></button>`).join('');
   $('lib-gone').innerHTML = gone.length ? '<h4>已刪除的內建周邊</h4>' + gone.map(r => { const [ch, ct, h] = r.id.split('/'); return `<div class="rec"><b>${esc(charOf(ch)?.name)}　${esc(r.name || BASE.items[ch]?.[ct]?.find(x => x[0] === h)?.[1] || '')}</b><small>${esc(catOf(ct)?.name)}</small><button type="button" data-back="${esc(r.id)}">恢復</button></div>`; }).join('') : '';
 }
@@ -501,13 +500,46 @@ $('lib-cats').onclick = e => { const b = e.target.closest('[data-cat-edit]'); if
 $('lib-gone').onclick = e => { const b = e.target.closest('[data-back]'); if (!b) return; const { del, ...o } = libMap.get(b.dataset.back); commit([o.name || o.photo ? ['put', 'lib', o] : ['del', 'lib', o.id]]).then(() => { sheet = null; toast('已恢復'); }).catch(x => toast(x.message)); };
 $('b-lib').onclick = () => openForm('lib', { char: cur, cat });
 
+/* ---------- 匯入圖庫 ---------- */
+let importing = false;
+const oldLib = () => BASE.version && Library.cmp(BASE.version, LIB_LATEST) < 0;
+function renderLibNote() {
+  $('lib-note').hidden = importing || !!BASE.version && !oldLib();
+  $('lib-note').innerHTML = BASE.version ? `圖庫有新版 ${LIB_LATEST}，你目前是 ${esc(BASE.version)}。<a href="#tools">匯入新的圖庫包</a>` : '還沒有匯入圖庫，所以看不到周邊圖片。<a href="#tools">匯入圖庫</a>';
+}
+function askLib() { // 每個新版本跳一次，之後留在頁面上方提醒
+  if (!oldLib() || ls.get('libask') === LIB_LATEST) return;
+  ls.set('libask', LIB_LATEST);
+  $('libask').innerHTML = `<h2>圖庫有新版</h2><p>最新是 ${LIB_LATEST}，你目前是 ${esc(BASE.version)}。請匯入「圖庫-${LIB_LATEST}.zip」，收藏紀錄和你自己新增、修改的款式都會保留。</p><div class="acts"><button type="button" class="main" id="la-go">去匯入</button><button type="button" id="la-no">稍後再說</button></div>`;
+  $('la-go').onclick = () => { $('libask').close(); location.hash = 'tools'; }; $('la-no').onclick = () => $('libask').close();
+  $('libask').showModal();
+}
+async function importLib(file) {
+  const msg = t => $('z-msg').textContent = t, num = n => n.toLocaleString('en-US'); let lock;
+  importing = true; $('z-file').disabled = true; $('z-err').textContent = ''; $('z-bar').hidden = false; $('z-bar').removeAttribute('value'); renderLibNote(); msg('正在檢查圖庫包…');
+  try {
+    const pack = await Library.read(file);
+    if (BASE.version && Library.cmp(pack.version, BASE.version) < 0) throw Object.assign(new Error(`這個圖庫包是 ${pack.version}，比目前的 ${BASE.version} 舊，所以沒有匯入。`), { shown: true });
+    navigator.wakeLock?.request('screen').then(l => { lock = l; if (!importing) l.release(); }, () => {});
+    await navigator.storage?.persist?.().catch(() => {});
+    const r = await Library.install(file, pack, (n, all) => { $('z-bar').value = n / all; msg(`正在匯入 ${num(n)}／${num(all)} 張，請讓這個畫面開著。`); });
+    await loadLib(); await load();
+    msg(`匯入完成，圖庫版本 ${pack.version}：新增 ${num(r.added)} 款，更新 ${num(r.updated)} 款。${r.kept ? `新包已拿掉、但你登錄或修改過的 ${num(r.kept)} 款有保留。` : ''}${r.wrote && r.resumed ? `這次補寫 ${num(r.wrote)} 張圖片，其餘已經有了。` : ''}zip 檔現在可以自行刪除，但請在電腦或雲端留一份，換裝置或重新匯入時會用到。`);
+  } catch (e) {
+    msg(''); $('z-err').textContent = e.shown ? e.message : e?.name === 'QuotaExceededError' ? '裝置空間不足，匯入沒有完成。清出空間後再匯入一次，會接著補完。' : '匯入中斷了，原本的圖庫和收藏沒有改變。請再匯入一次，會接著補完。';
+  }
+  importing = false; lock?.release().catch(() => {}); $('z-bar').hidden = true; $('z-file').disabled = false; $('z-file').value = ''; renderLibNote();
+}
+$('z-file').onchange = e => { const f = e.target.files[0]; if (f && !importing) importLib(f); };
+addEventListener('beforeunload', e => { if (importing) e.preventDefault(); });
+
 /* ---------- 角色圖片 ---------- */
-// 自己換的圖存在 photos 的 face-角色（會備份）；預設圖由個人版檔案附上（FACE_PACK）
+// 自己換的圖存在 photos 的 face-角色（會備份）；預設圖來自匯入的圖庫包
 const faces = new Map(); 
 const faceHtml = c => `<span class="face" data-face="${c.id}" style="--c:${c.color}">${art([c.id], '徽章')}</span>`;
 async function findFace(id) {
   const own = await Store.get('photos', 'face-' + id); if (own) return { blob: own.blob };
-  if (self.FACE_PACK?.[id]) return { blob: fromData(FACE_PACK[id]) }; throw 0;
+  const f = BASE.faces?.[id] && await Store.get('limg', `face/${id}/${BASE.faces[id]}`); if (f) return { blob: new Blob([f.data], { type: 'image/jpeg' }) }; throw 0;
 }
 function getFace(id) {
   if (!faces.has(id)) faces.set(id, findFace(id).then(f => URL.createObjectURL(f.blob)).catch(() => null));
@@ -555,7 +587,7 @@ let cur = null, cat = ls.get('cat') || 'glitter-event', sheet = null, mode = '',
 const keyOf = () => `${cur}/${cat}/`;
 const chip = (attr, id, on, text, n) => `<button type="button" data-${attr}="${esc(id)}" aria-pressed="${on}">${esc(text)}${n ? `<em>${n}</em>` : ''}</button>`;
 // 不屬於任何圖庫類別的收藏，另外列在角色頁下方
-const isLoose = i => !i.src || !!i.src.key.split('/')[2] || !catOf(i.src.key.split('/')[1]);
+const isLoose = i => !i.src || !!i.src.key.split('/')[2] || !catOf(i.src.key.split('/')[1]) || !!i.src.lib && !baseIds.has(i.src.lib) && !libMap.has(i.src.lib);
 function renderChar(id) {
   if (cur !== id) { cur = id; sheet = null; seq++; }
   const c = charOf(id), mine = items.filter(i => i.chars?.includes(id));
@@ -584,7 +616,7 @@ async function loadChar() {
   sheet = null; $('s-grid').textContent = ''; $('s-err').textContent = ''; $('s-work').hidden = $('s-batch').hidden = $('s-edit').hidden = $('s-retry').hidden = true;
   msg.dataset.busy = keyOf(); msg.textContent = '正在載入圖片…';
   try {
-    const c = catOf(cat); if (!c) throw new Error('找不到圖庫。請確認 library 資料夾和這個檔案放在同一個資料夾裡，再重新開啟。');
+    const c = catOf(cat); if (!c) throw new Error('還沒有匯入圖庫。請到「更多」選擇圖庫 zip 檔。');
     const key = keyOf(), rows = BASE.items[cur]?.[cat]?.length ? await getPack(`${cur}/${cat}`) : []; if (!live()) return;
     sheet = { key, char: cur, cat, catName: c.name, type: c.type }; sheet.cells = entries(cur, cat, rows).map(x => ({ ...x, n: 0 }));
     findMatch(); findGrid();
@@ -789,6 +821,15 @@ function renderSummary() {
 }
 
 /* ---------- 備份 ---------- */
+// iPhone、iPad 用分享面板存檔（可選「儲存到檔案」），其他裝置直接下載。回傳 false 代表使用者取消
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+async function saveFile(name, parts, type) {
+  const file = new File(parts, name, { type });
+  if (isIOS && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return true; } catch (e) { if (e.name === 'AbortError') return false; }
+  }
+  download(name, [file], type); return true;
+}
 function download(name, parts, type) {
   const u = URL.createObjectURL(new Blob(parts, { type })), a = document.createElement('a');
   a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
@@ -800,8 +841,7 @@ $('x-json').onclick = async () => {
   try {
     const photos = await Store.all('photos'), parts = [`{"app":"pjsk-goods","v":1,"items":${JSON.stringify(items)},"txs":${JSON.stringify(txs)},"lib":${JSON.stringify(lib)},"photos":[`];
     for (const [k, p] of photos.entries()) parts.push((k ? ',' : '') + JSON.stringify({ id: p.id, data: await toData(p.blob) }));
-    download(`周邊圖鑑備份-${today()}.json`, [...parts, ']}'], 'application/json');
-    ls.set('backup', Date.now()); renderBackupNote(); toast('備份檔已開始下載');
+    if (await saveFile(`周邊圖鑑備份-${today()}.json`, [...parts, ']}'], 'application/json')) { ls.set('backup', Date.now()); renderBackupNote(); toast('備份檔已送出，請確認有存到檔案'); }
   } catch { toast('備份沒有成功，請再試一次。'); }
   $('x-json').disabled = false;
 };
@@ -867,7 +907,7 @@ function render() {
   if (v === 'crop') { if (cropTo) { $('c-series').value = cropTo; cropTo = ''; } cropMap(); }
   if (v === 'records') renderRecords();
   if (v === 'summary') renderSummary();
-  renderBackupNote();
+  renderBackupNote(); renderLibNote();
   if (detailId && $('detail').open) openDetail(detailId);
 }
 $('empty').innerHTML = `<h2>還沒有收藏</h2><p class="lead">從圖鑑選一位角色，點你有的周邊就能登錄。登錄過的都會集中在這裡。</p><div class="acts"><a class="btn main" href="#home">選角色</a><a class="btn" href="#backup">從備份還原</a></div>`;
@@ -880,9 +920,15 @@ $('r-kind').onchange = $('r-year').onchange = () => { rshown = 100; renderRecord
 $('r-more').onclick = () => { rshown += 100; renderRecords(); };
 $('b-hide').onclick = () => { hide = !hide; ls.set('hide', hide ? '1' : '0'); renderSummary(); };
 addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
-Store.onChange(() => { sheet = null; load(); });
+Store.onChange(() => loadLib().then(load));
 // 清掉舊版連線時存下的圖
 const dropOld = async () => { const old = (await Store.all('cache')).map(c => ['del', 'cache', c.id]); if (old.length) await Store.write(old, true); };
-Store.open().then(() => dropOld().catch(() => {})).then(load).catch(() => { $('status').hidden = false; $('status').textContent = '這個瀏覽器無法儲存資料。請關閉無痕模式，或換一個瀏覽器再開啟。'; });
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+Store.open().then(() => dropOld().catch(() => {})).then(loadLib).then(load).then(askLib).catch(() => { $('status').hidden = false; $('status').textContent = '這個瀏覽器無法儲存資料。請關閉無痕模式，或換一個瀏覽器再開啟。'; });
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  // 第一次安裝不提示；之後換成新版時請使用者重新整理，不自動重整以免打斷輸入
+  let had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) $('new-note').hidden = false; had = true; });
+  navigator.serviceWorker.register('sw.js').then(r => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); })).catch(() => {});
+}
+$('b-reload').onclick = () => location.reload();
 }

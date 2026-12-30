@@ -95,3 +95,5 @@ main a:not(.btn,.who),dialog a{color:var(--good)}
 @media(max-width:480px){.photo:has(#t-pic){grid-template-columns:130px 1fr}}
 #c-map .cell{text-align:center}#c-map canvas{margin-inline:auto}#c-map .step{margin-top:6px}#c-fillwrap{display:block;max-width:360px;margin-bottom:16px}#own-h:focus{outline:none}#c-new{margin-top:14px}
 #lib-gone .rec,#lib-cats .rec{display:flex;align-items:center;gap:14px;flex-wrap:wrap}#lib-gone .rec{cursor:default}#lib-gone button{margin-left:auto}
+.note{margin:0;padding-block:12px;background:var(--soft);font-weight:700}.note[hidden]{display:none}.note button{margin-inline-start:10px}
+.import{margin:0 0 20px}.import progress{width:min(480px,100%);height:14px;accent-color:var(--good)}

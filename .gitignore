@@ -1,1 +1,5 @@
 library/
+*.zip
+faces.json
+_site/
+周邊圖鑑備份-*.json

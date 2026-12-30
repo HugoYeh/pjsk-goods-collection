@@ -22,6 +22,8 @@
   </nav>
 </header>
 <p id="status" class="band" role="status">正在讀取你的收藏…</p>
+<p id="lib-note" class="band note" hidden></p>
+<p id="new-note" class="band note" hidden>網頁有新版本。<button type="button" id="b-reload">重新整理</button></p>
 <main class="band">
   <section id="v-home">
     <div class="row"><h2>選一位角色</h2><a class="btn" href="#faces">更換角色圖片</a></div>
@@ -49,7 +51,7 @@
       <button type="button" class="main" id="s-save">存進收藏</button>
     </div>
     <div id="c-own"></div>
-    <p class="dim">內建圖庫整理自玩家 luki-dex 的世界計畫週邊圖鑑（2026 年 3 月版），之後的新品取自 pinkness-blog 的商品整理（到 2026 年 12 月），只供自己查看，不會連線更新。</p>
+    <p class="dim">周邊圖片來自你匯入的圖庫包，只存在這個瀏覽器，這個網站不提供圖片。</p>
   </section>
 
   <section id="v-faces" hidden>
@@ -68,6 +70,12 @@
     <h2>更多</h2>
     <h3>圖庫</h3>
     <p id="lib-n"></p>
+    <div class="import">
+      <label class="file">匯入圖庫（選 zip 檔，不用解壓縮）<input id="z-file" type="file" accept=".zip,application/zip,application/x-zip-compressed"></label>
+      <progress id="z-bar" max="1" value="0" hidden></progress>
+      <p id="z-msg" role="status"></p>
+      <p id="z-err" class="err" role="alert"></p>
+    </div>
     <div class="acts"><a class="btn main" href="#crop">用整套圖補新品</a><button type="button" id="b-lib">新增一件到圖庫</button><a class="btn" href="#quick">建立整套系列（沒有圖）</a></div>
     <p class="dim">要修改或刪除圖庫裡的周邊，請到角色頁按「管理圖庫」。</p>
     <div id="lib-cats"></div>
@@ -194,7 +202,7 @@
       <button id="x-items">下載庫存表格（CSV）</button>
       <button id="x-txs">下載進出紀錄（CSV）</button>
     </div>
-    <p class="dim">完整備份包含照片，以及你對圖庫的新增與修改，可在另一台裝置還原。CSV 可用 Excel 或 Google 試算表開啟，但不能用來還原。</p>
+    <p class="dim">完整備份包含照片，以及你對圖庫的新增與修改，可在另一台裝置或另一個網址還原。匯入的圖庫不在備份裡，換裝置後要再匯入一次 zip。CSV 可用 Excel 或 Google 試算表開啟，但不能用來還原。</p>
     <h3>從備份還原</h3>
     <p>同一筆資料會改回備份裡的內容，備份後才新增的資料會保留。</p>
     <label class="file">選擇備份檔<input id="i-file" type="file" accept=".json,application/json"></label>
@@ -205,10 +213,11 @@
 <footer class="band dim">非官方的粉絲自製工具，與遊戲營運及權利方無關。</footer>
 <datalist id="dl-type"></datalist><datalist id="dl-series"></datalist><datalist id="dl-loc"></datalist><datalist id="dl-party"></datalist>
 <dialog id="detail" aria-label="品項內容"></dialog>
+<dialog id="libask" aria-label="圖庫有新版"></dialog>
 <dialog id="form" aria-label="編輯"></dialog>
 <div id="toast" role="status" hidden></div>
 <script src="js/engine.js"></script>
-<script src="library/index.js"></script>
+<script src="js/library.js"></script>
 <script src="js/data.js"></script>
 <script src="js/store.js"></script>
 <script src="js/app.js"></script>

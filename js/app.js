@@ -808,6 +808,12 @@ $('r-more').onclick = () => { rshown += 100; renderRecords(); };
 $('b-hide').onclick = () => { hide = !hide; ls.set('hide', hide ? '1' : '0'); renderSummary(); };
 addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
 Store.onChange(() => load());
-Store.open().then(load).catch(() => { $('status').hidden = false; $('status').textContent = '這個瀏覽器無法儲存資料。請關閉無痕模式，或換一個瀏覽器再開啟。'; });
+// 個人版檔案可以附上角色圖（FACE_PACK），只在第一次開啟時存入，不蓋掉已經換過的
+async function seedFaces() {
+  if (!self.FACE_PACK || await Store.get('cache', 'seeded')) return;
+  const have = new Set((await Store.all('photos')).map(p => p.id));
+  await Store.write([...Object.entries(self.FACE_PACK).filter(([id]) => charOf(id) && !have.has('face-' + id)).map(([id, d]) => ['put', 'photos', { id: 'face-' + id, blob: fromData(d) }]), ['put', 'cache', { id: 'seeded', at: Date.now() }]]);
+}
+Store.open().then(() => seedFaces().catch(() => {})).then(load).catch(() => { $('status').hidden = false; $('status').textContent = '這個瀏覽器無法儲存資料。請關閉無痕模式，或換一個瀏覽器再開啟。'; });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }

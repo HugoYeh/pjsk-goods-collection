@@ -352,7 +352,7 @@ function openDetail(id) {
       toast('已刪除品項', () => commit([['put', 'items', i], ...ph.map(p => ['put', 'photos', p])]).catch(e => toast(e.message)));
     } catch (e) { toast(e.message); }
   };
-  if (!d.open) d.showModal();
+  if (!d.open) { d.showModal(); play(d); }
   fillPics(d);
 }
 $('detail').onclose = () => detailId = null;
@@ -631,7 +631,7 @@ async function loadChar() {
     const c = catOf(cat); if (!c) throw new Error('還沒有匯入圖庫。請到「更多」選擇圖庫 zip 檔。');
     const key = keyOf(), rows = BASE.items[cur]?.[cat]?.length ? await getPack(`${cur}/${cat}`) : []; if (!live()) return;
     sheet = { key, char: cur, cat, catName: c.name, type: c.type }; sheet.cells = entries(cur, cat, rows).map(x => ({ ...x, n: 0 }));
-    findMatch(); findGrid(); enter($('s-grid')); enter($('s-prog'));
+    findMatch(); findGrid(); play($('s-grid')); enter($('s-prog'));
   } catch (x) { if (live()) { msg.textContent = ''; $('s-err').textContent = x.message; $('s-retry').hidden = false; } }
   if (live()) delete msg.dataset.busy;
 }
@@ -820,6 +820,10 @@ function renderRecords() {
   $('rlist').innerHTML = recs(list.slice(0, rshown)) || '<p class="dim">沒有符合的紀錄。打開任一件周邊，就能登記取得、售出或交換。</p>';
   $('r-more').hidden = list.length <= rshown;
 }
+function countSums() {
+  const s = calc.sum, [a, b, c, d] = $('sum').querySelectorAll('.figs strong');
+  countUp($('sum').querySelector('.hero strong'), s.spent); countUp(a, s.income); countUp(b, s.gain, signed); countUp(c, s.stock); countUp(d, s.due);
+}
 function renderSummary() {
   const s = calc.sum, un = (n, w) => n ? `<span class="dim">另有 ${n} ${w}</span>` : '';
   $('b-hide').textContent = hide ? '顯示金額' : '隱藏金額';
@@ -969,9 +973,25 @@ function enter(e) {
   clearTimeout(enterT.get(e)); e.classList.remove('enter'); void e.offsetWidth; e.classList.add('enter');
   enterT.set(e, setTimeout(() => e.classList.remove('enter'), 1100));
 }
-function countUp(e, n) { // 金額從 0 跳到定值；中途重畫時 e 已移除，就停下
-  if (calm.matches || hide || !n) return;
-  const end = e.textContent, t0 = performance.now(), step = t => { if (!e.isConnected) return; const k = Math.min(1, Math.max(0, (t - t0) / 650)); e.textContent = k < 1 ? fmt(n * (1 - (1 - k) ** 3)) : end; if (k < 1) requestAnimationFrame(step); };
+// 卡片進場：在畫面內的依序出現，下面的捲到才播。元素本來就看得到，動畫沒跑也不會少東西
+const MOVES = { rise: { opacity: 0, translate: '0 18px' }, slide: { opacity: 0, translate: '-26px 0' }, pop: { opacity: 0, scale: .6 }, grow: { clipPath: 'inset(0 100% 0 0)' } };
+const PLAY = [['.unit', 'rise', 60], ['.unit .who', 'pop', 30], ['#strip>*', 'pop', 18], ['#s-types>*,#s-cats>*', 'slide', 25], ['#s-grid>*,#grid>*,#c-own .card', 'rise', 28],
+  ['#fc-grid>*', 'pop', 20], ['#z-help li', 'pop', 70], ['.rec', 'slide', 35], ['.sale', 'rise', 50], ['#qgrid>*', 'rise', 28], ['#c-map>*', 'rise', 28],
+  ['.figs>*', 'rise', 70], ['.bar', 'slide', 45], ['.bar .seg i', 'grow', 45], ['.hd .pic', 'pop', 0], ['.hd>div:last-child>*', 'rise', 35]];
+const move = (e, kind, delay = 0) => { e.getAnimations().forEach(a => a.id === 'in' && a.cancel()); e.animate([MOVES[kind], {}], { id: 'in', duration: kind === 'grow' ? 650 : 360, delay, easing: kind === 'pop' ? 'cubic-bezier(.3,1.5,.5,1)' : 'cubic-bezier(.2,.8,.3,1)', fill: 'backwards' }); };
+const later = new WeakMap(), seen = new IntersectionObserver(es => { const n = {}; for (const x of es) if (x.isIntersecting) { seen.unobserve(x.target); const [kind, gap] = later.get(x.target); n[kind] = (n[kind] ?? -1) + 1; move(x.target, kind, Math.min(n[kind], 8) * gap); } }, { rootMargin: '0px 0px 30px' });
+function play(root, from = 0) {
+  if (calm.matches) return;
+  for (const [sel, kind, gap] of PLAY) {
+    let n = 0; const list = [...root.querySelectorAll(sel)].slice(from).map(e => [e, e.getBoundingClientRect()]); // 先量完再動，避免反覆重排
+    for (const [e, r] of list) { if (!r.width && !r.height) continue; if (r.top < innerHeight && r.bottom > 0) move(e, kind, Math.min(n++, 12) * gap); else { later.set(e, [kind, gap]); seen.observe(e); } }
+  }
+}
+const bump = e => { if (e && !calm.matches) e.animate([{ scale: 1 }, { scale: 1.35, offset: .35 }, { scale: 1 }], { duration: 320, easing: 'ease-out' }); };
+document.addEventListener('click', e => bump(e.target.closest('.step button')?.closest('.step').querySelector('output')));
+function countUp(e, n, show = fmt) { // 金額從 0 跳到定值；中途重畫時 e 已移除，就停下
+  if (!e || calm.matches || hide || !n) return;
+  const end = e.textContent, t0 = performance.now(), step = t => { if (!e.isConnected) return; const k = Math.min(1, Math.max(0, (t - t0) / 650)); e.textContent = k < 1 ? show(n * (1 - (1 - k) ** 3)) : end; if (k < 1) requestAnimationFrame(step); };
   requestAnimationFrame(step);
 }
 let lastView = '';
@@ -989,7 +1009,9 @@ function render() {
   const h = location.hash.slice(1), who = h.startsWith('c-') && charOf(h.slice(2)), v = who ? 'char' : VIEWS.includes(h) && h !== 'char' ? h : 'home';
   VIEWS.forEach(x => $('v-' + x).hidden = x !== v);
   document.querySelectorAll('header nav a').forEach(a => a.hash === '#' + (PARENT[v] || v) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  const was = [...$('counts').querySelectorAll('dd')].map(e => e.textContent);
   $('counts').innerHTML = [['款持有', items.filter(i => inv(i.id).held).length], ['件庫存', calc.sum.held], ['件可交換', items.reduce((s, i) => s + spare(i), 0)]].map(([t, n]) => `<div><dt>${t}</dt><dd>${n}</dd></div>`).join('');
+  $('counts').querySelectorAll('dd').forEach((e, k) => { if (was[k] !== undefined && was[k] !== e.textContent) bump(e); }); // 數字有變就跳一下
   $('empty').hidden = items.length > 0; $('albumbox').hidden = !items.length;
   $('units').innerHTML = unitChips(unit, true);
   keepSel('f-char', opts([['', '全部角色'], ...CHARS.filter(c => !unit || c.unit === unit).map(c => [c.id, c.name])]));
@@ -1010,7 +1032,7 @@ function render() {
   if (v === 'crop') { if (cropTo) { $('c-series').value = cropTo; cropTo = ''; } cropMap(); }
   if (v === 'records') renderRecords();
   if (v === 'summary') renderSummary();
-  const key = who ? v + who.id : v; if (key !== lastView) { lastView = key; enter($('v-' + v)); if (v === 'summary') countUp($('sum').querySelector('.hero strong'), calc.sum.spent); }
+  const key = who ? v + who.id : v; if (key !== lastView) { lastView = key; enter($('v-' + v)); play($('v-' + v)); if (v === 'summary') countSums(); }
   renderBackupNote(); renderLibNote();
   if (detailId && $('detail').open) openDetail(detailId);
 }
@@ -1024,14 +1046,15 @@ $('b-theme').onclick = () => { const t = isDark() ? 'light' : 'dark'; ls.set('th
 sysDark.addEventListener('change', renderTheme); renderTheme();
 $('b-new').onclick = () => openForm('item');
 $('q-way').innerHTML = opts(Object.entries(IN_WAYS), 'buy'); $('q-rate').value = ls.get('rate') || '';
-$('units').onclick = e => { const b = e.target.closest('[data-u]'); if (b) { unit = b.dataset.u; $('f-char').value = ''; shown = 120; render(); } };
-for (const id of ['f-q', 'f-char', 'f-type', 'f-series', 'f-own', 'f-sort']) $(id).oninput = () => { shown = 120; renderAlbum(); };
+$('units').onclick = e => { const b = e.target.closest('[data-u]'); if (b) { unit = b.dataset.u; $('f-char').value = ''; shown = 120; render(); play($('grid')); } };
+for (const id of ['f-q', 'f-char', 'f-type', 'f-series', 'f-own', 'f-sort']) $(id).oninput = () => { shown = 120; renderAlbum(); if (id !== 'f-q') play($('grid')); }; // 打字搜尋時不播，才不會一直閃
 $('b-filter').onclick = () => { const on = $('filters').classList.toggle('open'); $('b-filter').setAttribute('aria-expanded', on); };
-$('b-clear').onclick = () => { for (const id of ['f-char', 'f-type', 'f-series', 'f-own']) $(id).value = ''; shown = 120; renderAlbum(); $('f-char').focus(); };
-$('more').onclick = () => { shown += 120; renderAlbum(); };
-$('r-kind').onchange = $('r-year').onchange = () => { rshown = 100; renderRecords(); };
-$('r-more').onclick = () => { rshown += 100; renderRecords(); };
-$('b-hide').onclick = () => { hide = !hide; ls.set('hide', hide ? '1' : '0'); renderSummary(); };
+$('b-clear').onclick = () => { for (const id of ['f-char', 'f-type', 'f-series', 'f-own']) $(id).value = ''; shown = 120; renderAlbum(); play($('grid')); $('f-char').focus(); };
+$('more').onclick = () => { shown += 120; renderAlbum(); play($('grid'), shown - 120); };
+$('r-kind').onchange = $('r-year').onchange = () => { rshown = 100; renderRecords(); play($('rlist')); };
+$('z-help').addEventListener('toggle', () => { if ($('z-help').open) play($('z-help')); });
+$('r-more').onclick = () => { rshown += 100; renderRecords(); play($('rlist'), rshown - 100); };
+$('b-hide').onclick = () => { hide = !hide; ls.set('hide', hide ? '1' : '0'); renderSummary(); countSums(); };
 addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
 Store.onChange(() => loadLib().then(load));
 // 清掉舊版連線時存下的圖

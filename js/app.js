@@ -179,7 +179,8 @@ function openForm(kind, a = {}) {
       ${a.id ? end('儲存') : end('儲存並登記取得') + '<p class="dim">還沒入手的話，存好後在下一步按取消，就會留在「未入手」。</p>'}</form>`;
   } else {
     const t = txs.find(x => x.id === a.id) || { k: kind, qty: 1, cur: ls.get('cur') || 'TWD', way: kind === 'in' ? 'buy' : 'sell', state: 'done', inQty: 1, item: a.item, date: undefined };
-    const i = itemOf(t.item), n = inv(t.item).held, lots = inv(t.item).lots.filter(l => l.left > 0 || l.id === t.lot);
+    const i = itemOf(t.item), ask = kind === 'out' && !a.id ? i?.sale?.price ?? null : null; if (ask !== null) { t.total = ask; t.cur = 'TWD'; }
+    const n = inv(t.item).held, lots = inv(t.item).lots.filter(l => l.left > 0 || l.id === t.lot);
     const lotF = lots.length > 1 || t.lot ? `<label class="wide">扣哪一批<select id="t-lot"><option value="">自動（最早取得的先扣）</option>${lots.map(l => `<option value="${esc(l.id)}"${l.id === t.lot ? ' selected' : ''}>${esc(l.date || '日期不明')}，剩 ${l.left} 件，成本每件 ${money(l.unit)}</option>`).join('')}</select></label>` : '';
     const head = a.cell ? `<h2>登錄這件周邊</h2><div class="photo"><div class="pic" id="t-pic"></div><label>名稱<input id="t-name" value="${esc(cellName(a.sheet, a.cell))}"></label></div>` : `<h2>${a.id ? '編輯紀錄' : { in: '登記取得', out: '登記售出或讓出', swap: '登記交換' }[kind]}</h2><p>${esc(label(i))}<span class="dim">，目前持有 ${n} 件</span></p>`;
     const note = `<label class="wide">備註<textarea id="t-note">${esc(t.note)}</textarea></label>`;
@@ -226,6 +227,10 @@ function openForm(kind, a = {}) {
     $('i-paste').onclick = () => readClip().then(usePhoto).catch(e => $('e').textContent = e.message);
   }
   $('no').onclick = () => f.close();
+  if (kind === 'out' && !a.id && itemOf(a.item)?.sale?.price != null) { // 售圖填過的售價，跟著數量算；自己改過就不再動
+    const price = itemOf(a.item).sale.price; let auto = true;
+    $('t-total').addEventListener('input', () => auto = false); $('t-qty').addEventListener('input', () => { const n = +val('t-qty'); if (auto && n > 0) $('t-total').value = price * n; });
+  }
   if ($('d-prec')) { $('d-prec').onchange = () => syncDate(true); syncDate(); }
   form.oninput = () => syncForm(kind); syncForm(kind);
   form.onsubmit = e => { e.preventDefault(); guard($('ok'), $('e'), async () => {
@@ -334,16 +339,17 @@ function openDetail(id) {
   d.innerHTML = `<div class="hd"><div class="pic">${pic(i)}</div><div><h2>${esc(i.name)}</h2>
     <p>${esc((i.chars || []).map(c => charOf(c)?.name).filter(Boolean).join('、') || '未指定角色')}</p><p class="dim">${esc([i.type, i.series, i.loc && '收納：' + i.loc].filter(Boolean).join('　'))}</p>
     <p><b>持有 ${v.held} 件</b>${v.got && !v.held ? '（曾擁有）' : ''}，可交換 ${spare(i)} 件</p><p>庫存成本 ${money(v.cost)}${v.unknown ? `，另有 ${v.unknown} 件成本不明` : ''}</p>${/^https?:\/\//.test(i.url || '') ? `<p><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">看商品頁</a></p>` : ''}${i.note ? `<p>${esc(i.note)}</p>` : ''}</div></div>
-    <div class="acts"><button class="main" data-f="in">登記取得</button>${v.held ? '<button data-f="out">售出或讓出</button><button data-f="swap">交換</button>' : ''}<button data-f="item">編輯</button></div>
+    <div class="acts"><button class="main" data-f="in">登記取得</button>${v.held ? '<button data-f="out">售出或讓出</button><button data-f="swap">交換</button>' : ''}${v.held || i.sale?.on ? `<button id="d-sale">${i.sale?.on ? '移出售圖' : '加入售圖'}</button>` : ''}<button data-f="item">編輯</button></div>
     <h3>進出紀錄</h3>${mine.length ? recs(mine, id) : '<p class="dim">還沒有紀錄。</p>'}
     <div class="acts"><button id="d-close">關閉</button>${mine.length ? '' : '<button class="del" id="d-del">刪除品項</button>'}</div>${mine.length ? '<p class="dim">要刪除品項，請先刪除它的進出紀錄。</p>' : ''}`;
   d.querySelectorAll('[data-f]').forEach(b => b.onclick = () => openForm(b.dataset.f, b.dataset.f === 'item' ? { id } : { item: id }));
   $('d-close').onclick = () => d.close();
+  if ($('d-sale')) $('d-sale').onclick = () => commit([['put', 'items', { ...i, sale: i.sale?.on ? { ...i.sale, on: false } : saleOf(i) }]]).then(() => toast(i.sale?.on ? '已移出售圖' : '已加入售圖，到「我的收藏 → 做售圖」產生圖片')).catch(e => toast(e.message));
   if ($('d-del')) $('d-del').onclick = async () => {
     try {
-      const ph = i.photo && await Store.get('photos', i.photo);
-      d.close(); await commit([['del', 'items', id], ...(i.photo ? [['del', 'photos', i.photo]] : [])]);
-      toast('已刪除品項', () => commit([['put', 'items', i], ...(ph ? [['put', 'photos', ph]] : [])]).catch(e => toast(e.message)));
+      const ids = [i.photo, i.sale?.photo].filter(Boolean), ph = (await Promise.all(ids.map(x => Store.get('photos', x)))).filter(Boolean);
+      d.close(); await commit([['del', 'items', id], ...ids.map(x => ['del', 'photos', x])]);
+      toast('已刪除品項', () => commit([['put', 'items', i], ...ph.map(p => ['put', 'photos', p])]).catch(e => toast(e.message)));
     } catch (e) { toast(e.message); }
   };
   if (!d.open) d.showModal();
@@ -827,15 +833,80 @@ function renderSummary() {
     <h3>各角色持有數</h3>${per.map(x => `<div class="bar"><span>${esc(x.c.name)}</span><span class="seg"><i style="--c:${x.c.color};width:${x.n / max * 100}%"></i></span><span>${x.n} 件</span></div>`).join('') || '<p class="dim">登錄周邊後會顯示在這裡。</p>'}`;
 }
 
+/* ---------- 做售圖 ---------- */
+// 售圖設定存在品項的 sale：{on, price 每件台幣, qty, mode, photo 實拍照, real 目前圖片就是實拍}；移出清單只關掉 on，售價留著
+const SALE_MODES = { sell: '售', swap: '換', both: '售或換', sold: '已售出' };
+const saleOf = i => ({ mode: 'sell', price: null, ...i.sale, on: true, qty: Math.max(1, Math.min(inv(i.id).held, i.sale?.qty || spare(i) || 1)) });
+const saleItems = () => sortedItems().filter(i => i.sale?.on);
+let saleUrls = [], saleFiles = [];
+const saleStale = () => { saleUrls.forEach(u => URL.revokeObjectURL(u)); saleUrls = []; saleFiles = []; $('sa-out').textContent = ''; $('sa-err').textContent = ''; };
+async function saveSale(i, patch) { // 直接寫入、不重畫清單，輸入時才不會跳掉
+  const old = i.sale; i.sale = { ...i.sale, ...patch }; saleStale();
+  try { await Store.write([['put', 'items', i]]); } catch { i.sale = old; renderSale(); toast('沒有存進去，請再試一次。'); }
+}
+function renderSale() {
+  const list = saleItems(), more = items.filter(i => spare(i) && !i.sale?.on);
+  if (!val('sa-title')) $('sa-title').value = ls.get('sale-title') || '售／換　世界計畫周邊'; if (!$('sa-note').value) $('sa-note').value = ls.get('sale-note') || '';
+  $('sa-spare').hidden = !more.length; $('sa-spare').textContent = `加入可交換的 ${more.length} 款`;
+  $('sa-n').textContent = list.length ? `已選 ${list.length} 款${list.length > 12 ? `，會分成 ${Math.ceil(list.length / SaleImage.perPage(list.length))} 張圖` : ''}。` : '還沒有挑周邊。'; $('sa-go').hidden = !list.length;
+  $('sa-list').innerHTML = list.map(i => { const v = inv(i.id), s = i.sale; return `<div class="sale" data-sale="${esc(i.id)}"><div class="pic">${s.photo ? `<img data-ph="${esc(s.photo)}" alt="">` : pic(i)}</div><div class="nm"><b>${esc(label(i))}</b>${v.held ? '' : '<p class="dim">已經沒有庫存，圖上會標「已售出」。</p>'}</div>
+    <div class="sf"><label>每件售價<input data-s="price" inputmode="decimal" value="${esc(s.price)}" placeholder="歡迎詢價"></label><label>件數（有 ${v.held}）<input data-s="qty" inputmode="numeric" value="${esc(Math.max(1, Math.min(v.held || 1, s.qty || 1)))}"></label><label>狀態<select data-s="mode">${opts(Object.entries(SALE_MODES), s.mode || 'sell')}</select></label></div>
+    <div class="acts"><label class="up">${s.photo ? '重換實拍照' : '換成實拍照'}<input type="file" accept="image/*" data-s="file"></label>${s.photo ? '<button type="button" data-s="unphoto">改回原圖</button>' : i.photo ? `<label class="check"><input type="checkbox" data-s="real"${s.real ? ' checked' : ''}>已是實拍</label>` : ''}<button type="button" data-s="out"${v.held ? '' : ' hidden'}>登記售出</button><button type="button" data-s="off">移出</button></div></div>`; }).join('');
+  fillPics($('sa-list'));
+}
+$('sa-list').onchange = async e => {
+  const k = e.target.dataset.s, i = k && itemOf(e.target.closest('[data-sale]').dataset.sale), v = e.target.value.replace(/[,，\s]/g, ''); if (!i) return;
+  if (k === 'mode') return saveSale(i, { mode: e.target.value });
+  if (k === 'real') return saveSale(i, { real: e.target.checked });
+  if (k === 'price') { const n = v === '' ? null : Number(v); if (n !== null && !(Number.isFinite(n) && n >= 0)) { e.target.value = i.sale.price ?? ''; return toast('售價要填數字，不能小於 0。'); } return saveSale(i, { price: n }); }
+  if (k === 'qty') { const n = Number(v), max = Math.max(1, inv(i.id).held); if (!Number.isInteger(n) || n < 1 || n > max) { e.target.value = Math.min(max, i.sale.qty || 1); return toast(`件數要填 1 到 ${max}。`); } return saveSale(i, { qty: n }); }
+  if (k === 'file' && e.target.files[0]) {
+    try { const blob = await shrink(e.target.files[0]), id = uid(), now = itemOf(i.id); saleStale(); await commit([['put', 'photos', { id, blob }], ...(now.sale.photo ? [['del', 'photos', now.sale.photo]] : []), ['put', 'items', { ...now, sale: { ...now.sale, photo: id } }]]); toast('已換成實拍照'); } catch (x) { toast(x.message); }
+  }
+};
+$('sa-list').onclick = e => {
+  const b = e.target.closest('button[data-s]'); if (!b) return; const i = itemOf(b.closest('[data-sale]').dataset.sale), k = b.dataset.s, back = i;
+  if (k === 'out') return openForm('out', { item: i.id });
+  saleStale();
+  if (k === 'off') commit([['put', 'items', { ...i, sale: { ...i.sale, on: false } }]]).then(() => toast('已移出售圖', () => commit([['put', 'items', { ...itemOf(i.id), sale: back.sale }]]).catch(x => toast(x.message)))).catch(x => toast(x.message));
+  if (k === 'unphoto') { const { photo, ...sale } = i.sale; commit([['del', 'photos', photo], ['put', 'items', { ...i, sale }]]).catch(x => toast(x.message)); }
+};
+$('sa-title').oninput = () => { ls.set('sale-title', $('sa-title').value); saleStale(); }; $('sa-note').oninput = () => { ls.set('sale-note', $('sa-note').value); saleStale(); };
+$('sa-spare').onclick = () => { saleStale(); commit(items.filter(i => spare(i) && !i.sale?.on).map(i => ['put', 'items', { ...i, sale: { ...saleOf(i), qty: spare(i) } }])).catch(e => toast(e.message)); };
+$('sa-add').onclick = () => {
+  const f = $('form'), all = sortedItems().filter(i => inv(i.id).held || i.sale?.on), on = new Set(all.filter(i => i.sale?.on).map(i => i.id));
+  f.innerHTML = `<form><h2>挑選周邊</h2><label>搜尋<input id="sp-q" type="search" placeholder="名稱、角色、系列"></label><div id="sp-list"></div><p class="err" id="e" role="alert"></p><div class="acts stick"><button class="main" id="ok"></button><button type="button" id="no">取消</button></div></form>`;
+  const count = () => $('ok').textContent = `確定（${on.size} 款）`;
+  const show = () => { const q = val('sp-q').toLowerCase(), l = all.filter(i => !q || [i.name, i.series, i.type, ...(i.chars || []).map(c => charOf(c)?.name)].join(' ').toLowerCase().includes(q)); $('sp-list').innerHTML = l.slice(0, 200).map(i => `<label class="pickrow"><input type="checkbox" value="${esc(i.id)}"${on.has(i.id) ? ' checked' : ''}><span class="pic">${pic(i)}</span><span><b>${esc(label(i))}</b><small>持有 ${inv(i.id).held}${spare(i) ? `，可交換 ${spare(i)}` : ''}</small></span></label>`).join('') || `<p class="dim">${all.length ? '沒有符合的周邊。' : '目前沒有持有中的周邊。'}</p>`; if (l.length > 200) $('sp-list').insertAdjacentHTML('beforeend', '<p class="dim">只顯示前 200 款，請用搜尋縮小範圍。</p>'); fillPics($('sp-list')); };
+  $('sp-q').oninput = show; $('sp-list').onchange = e => { e.target.checked ? on.add(e.target.value) : on.delete(e.target.value); count(); }; $('no').onclick = () => f.close();
+  f.querySelector('form').onsubmit = e => { e.preventDefault(); guard($('ok'), $('e'), async () => { saleStale(); await commit(all.map(x => itemOf(x.id)).filter(i => i && on.has(i.id) !== !!i.sale?.on).map(i => ['put', 'items', { ...i, sale: on.has(i.id) ? saleOf(i) : { ...i.sale, on: false } }])); f.close(); }); };
+  show(); count(); f.showModal(); f.scrollTop = 0;
+};
+$('sa-go').onclick = () => guard($('sa-go'), $('sa-err'), async () => {
+  saleStale(); const tmp = [], cells = [];
+  try {
+    for (const i of saleItems()) {
+      const s = i.sale, held = inv(i.id).held, ph = s.photo || i.photo, p = ph && await Store.get('photos', ph); let img = null;
+      if (p) { const u = URL.createObjectURL(p.blob); tmp.push(u); img = new Image(); img.src = u; await img.decode().catch(() => img = null); }
+      cells.push({ name: label(i), img, color: charOf(i.chars?.[0])?.color, price: s.price ?? null, qty: Math.max(1, Math.min(held || 1, s.qty || 1)), mode: held ? s.mode || 'sell' : 'sold', real: !!(s.photo || s.real) });
+    }
+    if (!cells.length) throw new Error('請先挑選周邊。');
+    const blobs = await SaleImage.make(cells, { title: val('sa-title') || '售／換　世界計畫周邊', note: val('sa-note') });
+    saleFiles = blobs.map((b, k) => new File([b], `售圖-${today()}${blobs.length > 1 ? '-' + (k + 1) : ''}.jpg`, { type: 'image/jpeg' })); saleUrls = blobs.map(b => URL.createObjectURL(b));
+    $('sa-out').innerHTML = `<h3>做好了</h3><div class="acts"><button type="button" class="main" id="sa-save">${isIOS ? '儲存或分享' : '下載圖片'}${blobs.length > 1 ? `（${blobs.length} 張）` : ''}</button></div>${saleUrls.map((u, k) => `<img src="${u}" alt="售圖第 ${k + 1} 張">`).join('')}`;
+    $('sa-save').onclick = async () => { if (await saveFiles(saleFiles)) toast(isIOS ? '已送出' : '已開始下載'); }; $('sa-out').scrollIntoView({ block: 'start' });
+  } finally { tmp.forEach(u => URL.revokeObjectURL(u)); }
+});
+
 /* ---------- 備份 ---------- */
 // iPhone、iPad 用分享面板存檔（可選「儲存到檔案」），其他裝置直接下載。回傳 false 代表使用者取消
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
-async function saveFile(name, parts, type) {
-  const file = new File(parts, name, { type });
-  if (isIOS && navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file] }); return true; } catch (e) { if (e.name === 'AbortError') return false; }
+const saveFile = (name, parts, type) => saveFiles([new File(parts, name, { type })]);
+async function saveFiles(files) {
+  if (isIOS && navigator.canShare?.({ files })) {
+    try { await navigator.share({ files }); return true; } catch (e) { if (e.name === 'AbortError') return false; }
   }
-  download(name, [file], type); return true;
+  files.forEach(f => download(f.name, [f], f.type)); return true;
 }
 function download(name, parts, type) {
   const u = URL.createObjectURL(new Blob(parts, { type })), a = document.createElement('a');
@@ -864,7 +935,8 @@ $('i-file').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   try {
     const d = JSON.parse(await f.text()), id = r => typeof r?.id === 'string' && r.id, q = n => Number.isInteger(n) && n > 0, s = (o, ...ks) => ks.every(k => o[k] == null || typeof o[k] === 'string');
-    const okItem = i => id(i) && typeof i.name === 'string' && s(i, 'type', 'series', 'loc', 'note', 'photo', 'url') && (i.chars == null || Array.isArray(i.chars))
+    const okSale = x => x == null || (typeof x === 'object' && (x.price == null || (Number.isFinite(x.price) && x.price >= 0)) && (x.qty == null || q(x.qty)) && (x.mode == null || Object.hasOwn(SALE_MODES, x.mode)) && s(x, 'photo'));
+    const okItem = i => id(i) && typeof i.name === 'string' && s(i, 'type', 'series', 'loc', 'note', 'photo', 'url') && okSale(i.sale) && (i.chars == null || Array.isArray(i.chars))
       && (i.src == null || (typeof i.src.key === 'string' && s(i.src, 'lib') && (i.src.sig == null || (Array.isArray(i.src.sig) && i.src.sig.length === 64))));
     const okLib = r => id(r) && s(r, 'name', 'photo', 'url', 'char', 'cat', 'type', 'kind') && (r.kind !== 'cat' || (r.name && r.type)) && (!r.own || (charOf(r.char) && r.cat && r.name));
     const okTx = t => id(t) && typeof t.item === 'string' && q(t.qty) && s(t, 'date', 'party', 'note', 'place', 'lot', 'cond')
@@ -888,8 +960,8 @@ function renderBackupNote() {
 }
 
 /* ---------- 畫面切換 ---------- */
-const VIEWS = ['home', 'char', 'faces', 'tools', 'album', 'quick', 'crop', 'records', 'summary', 'backup'];
-const PARENT = { char: 'home', faces: 'tools', quick: 'tools', crop: 'tools', backup: 'tools' };
+const VIEWS = ['home', 'char', 'faces', 'tools', 'album', 'sale', 'quick', 'crop', 'records', 'summary', 'backup'];
+const PARENT = { char: 'home', faces: 'tools', sale: 'album', quick: 'tools', crop: 'tools', backup: 'tools' };
 function render() {
   const h = location.hash.slice(1), who = h.startsWith('c-') && charOf(h.slice(2)), v = who ? 'char' : VIEWS.includes(h) && h !== 'char' ? h : 'home';
   VIEWS.forEach(x => $('v-' + x).hidden = x !== v);
@@ -906,6 +978,7 @@ function render() {
   const dl = (id, a) => $(id).innerHTML = [...new Set(a)].filter(Boolean).map(x => `<option value="${esc(x)}">`).join('');
   dl('dl-type', [...TYPES, ...uniq(i => i.type)]); dl('dl-series', uniq(i => i.series)); dl('dl-loc', uniq(i => i.loc)); dl('dl-party', txs.map(t => t.party));
   if (v === 'album') renderAlbum();
+  if (v === 'sale') renderSale();
   if (v === 'quick') { if (!val('q-date')) $('q-date').value = today(); renderQuick(); }
   if (v === 'home') renderHome();
   if (v === 'char') renderChar(who.id); else { seq++; delete $('s-msg').dataset.busy; }

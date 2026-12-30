@@ -115,10 +115,25 @@
         </select>
         <button type="button" id="b-clear" hidden>清除篩選</button>
       </div>
-      <p id="found" class="dim"></p>
+      <div class="row" id="foundrow"><p id="found" class="dim"></p><a class="btn" href="#sale">做售圖</a></div>
       <div id="grid"></div>
       <button id="more" hidden>顯示更多</button>
     </div>
+  </section>
+
+  <section id="v-sale" hidden>
+    <h2>做售圖</h2>
+    <p class="lead">挑要賣或要換的周邊，填好售價就能排成一張圖。圖片在你的裝置上產生，不會上傳，也不會顯示取得成本。</p>
+    <div class="fields">
+      <label class="wide">標題<input id="sa-title" maxlength="40"></label>
+      <label class="wide">備註（可不填）<textarea id="sa-note" maxlength="400" placeholder="例如：運費 60 元起、可面交台北車站、私訊詢問"></textarea></label>
+    </div>
+    <div class="acts"><button type="button" id="sa-add">挑選周邊</button><button type="button" id="sa-spare"></button></div>
+    <p id="sa-n" class="dim"></p>
+    <div id="sa-list"></div>
+    <p id="sa-err" class="err" role="alert"></p>
+    <button type="button" class="main" id="sa-go">產生售圖</button>
+    <div id="sa-out"></div>
   </section>
 
   <section id="v-quick" hidden>
@@ -232,6 +247,7 @@
 <script src="js/library.js"></script>
 <script src="js/data.js"></script>
 <script src="js/store.js"></script>
+<script src="js/saleimg.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

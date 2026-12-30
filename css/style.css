@@ -169,3 +169,12 @@ header::after{content:"";position:absolute;right:0;bottom:0;width:80px;height:16
 .top dl{gap:3px;margin-inline-end:4px}.top dl div{min-width:44px;padding:3px 7px}.top dt{font-size:10px}.top dd{font-size:17px}
 #s-cats button{padding-inline:10px}
 }
+/* 做售圖 */
+#foundrow{align-items:center;margin-bottom:12px}#foundrow p{margin:0}
+.sale{--k:12px;display:grid;grid-template-columns:110px 1fr;grid-template-rows:auto auto 1fr;gap:4px 14px;padding:14px;margin-bottom:12px;background:var(--panel);clip-path:var(--cut)}.sale .pic{background:#fff;align-self:start;grid-row:1/4}.sale p{margin:4px 0}
+.sf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:8px}.sale .acts{margin:10px 0 0;gap:4px 8px;align-items:center}.sale .acts button,.up{font-size:14px;padding:6px 14px}
+.up{position:relative;display:inline-flex;align-items:center;min-height:44px;font-weight:700;cursor:pointer;color:var(--good);text-decoration:underline}.up input{position:absolute;inset:0;opacity:0;min-height:0;height:100%;padding:0;margin:0;cursor:pointer}.up:has(:focus-visible){outline:3px solid var(--hot)}
+.pickrow{display:grid;grid-template-columns:24px 64px 1fr;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer}.pickrow input{width:22px;min-height:22px;margin:0}.pickrow .pic{background:#fff}.pickrow b,.pickrow small{display:block}.pickrow small{color:var(--dim)}
+.stick{position:sticky;bottom:-26px;background:var(--bg);margin:0 -20px;padding:12px 20px}
+#sa-out img{display:block;width:min(560px,100%);margin:0 0 16px;border:1px solid var(--line)}
+@media(max-width:600px){.sale{grid-template-columns:76px 1fr;gap:4px 10px;padding:12px}.sale .pic{grid-row:1}.sale .nm{align-self:center}.sale .sf,.sale .acts{grid-column:1/-1}.sale .sf{grid-template-columns:1.2fr 1fr 1.1fr;gap:6px}.sf label{font-size:13px}.sf input,.sf select{padding:8px 6px}}

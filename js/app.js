@@ -580,9 +580,10 @@ let wallDone = false;
 function renderHome() {
   if (!wallDone) {
     wallDone = true;
-    $('wall').innerHTML = UNITS.map(u => `<section class="unit" style="--u:${u.color}"><h3>${esc(u.name)}</h3><div class="${u.id}">${CHARS.filter(c => c.unit === u.id).map(c => `<a class="who" href="#c-${c.id}">${faceHtml(c)}<b>${esc(c.name)}</b><small data-held="${c.id}"></small></a>`).join('')}</div></section>`).join('');
+    $('wall').innerHTML = UNITS.map(u => `<section class="unit" style="--u:${u.color}"><h3>${esc(u.name)}<span data-unit="${u.id}"></span></h3><div class="${u.id}">${CHARS.filter(c => c.unit === u.id).map(c => `<a class="who" href="#c-${c.id}">${faceHtml(c)}<b>${esc(c.name)}</b><small data-held="${c.id}"></small></a>`).join('')}</div></section>`).join('');
   }
-  $('wall').querySelectorAll('[data-held]').forEach(e => { const n = heldOf(e.dataset.held); e.textContent = n ? `${n} 件` : '尚無收藏'; });
+  $('wall').querySelectorAll('[data-held]').forEach(e => { const n = heldOf(e.dataset.held); e.textContent = n ? `${n} 件` : ''; });
+  $('wall').querySelectorAll('[data-unit]').forEach(e => { const n = items.reduce((s, i) => s + (i.chars?.some(c => charOf(c)?.unit === e.dataset.unit) ? inv(i.id).held : 0), 0); e.textContent = n ? `${n} 件` : ''; });
   fillFaces($('wall'));
 }
 let cur = null, cat = ls.get('cat') || 'glitter-event', sheet = null, mode = '', seq = 0;
@@ -617,7 +618,7 @@ $('s-cats').onclick = e => { const b = e.target.closest('[data-cat]'); if (b) pi
 $('s-retry').onclick = () => loadChar();
 async function loadChar() {
   const me = ++seq, msg = $('s-msg'), live = () => me === seq;
-  sheet = null; $('s-grid').textContent = ''; $('s-err').textContent = ''; $('s-work').hidden = $('s-batch').hidden = $('s-edit').hidden = $('s-retry').hidden = true;
+  sheet = null; $('s-prog').hidden = true; $('s-grid').textContent = ''; $('s-err').textContent = ''; $('s-work').hidden = $('s-batch').hidden = $('s-edit').hidden = $('s-retry').hidden = true;
   msg.dataset.busy = keyOf(); msg.textContent = '正在載入圖片…';
   try {
     const c = catOf(cat); if (!c) throw new Error('還沒有匯入圖庫。請到「更多」選擇圖庫 zip 檔。');
@@ -638,6 +639,7 @@ function findMatch() {
 }
 function findGrid() {
   const have = sheet.cells.filter(c => c.item && inv(c.item.id).held).length, batch = mode === 'batch', edit = mode === 'edit';
+  $('s-prog').hidden = !sheet.cells.length; $('s-prog').style.setProperty('--c', charOf(cur).color); $('s-prog').firstChild.style.width = have / (sheet.cells.length || 1) * 100 + '%';
   $('s-msg').textContent = !sheet.cells.length ? '這一類還沒有周邊，可以自己新增。' : `${sheet.catName}：${sheet.cells.length} 款中有 ${have} 款。${batch ? '點 ＋ 標出件數，最後一起存。' : edit ? '點一款來修改或刪除圖庫資料。' : '點一款來登錄。'}`;
   for (const [id, on, a, b] of [['s-batch', batch, '一次登錄多款', '改回單款登錄'], ['s-edit', edit, '管理圖庫', '結束管理']]) { $(id).hidden = false; $(id).setAttribute('aria-pressed', on); $(id).textContent = on ? b : a; }
   $('s-work').hidden = !batch;
@@ -814,12 +816,12 @@ function renderSummary() {
   const s = calc.sum, un = (n, w) => n ? `<span class="dim">另有 ${n} ${w}</span>` : '';
   $('b-hide').textContent = hide ? '顯示金額' : '隱藏金額';
   const per = CHARS.map(c => ({ c, n: items.reduce((a, i) => a + (i.chars?.includes(c.id) ? inv(i.id).held : 0), 0) })).filter(x => x.n).sort((a, b) => b.n - a.n), max = per[0]?.n;
-  $('sum').innerHTML = `<div class="figs">
-    <div>取得總支出<strong>${money(s.spent)}</strong>${un(s.spentUnknown, '筆金額不明')}</div>
+  $('sum').innerHTML = `<div class="hero"><span>取得總支出</span><strong>${money(s.spent)}</strong>${s.spentUnknown ? `<small>另有 ${s.spentUnknown} 筆金額不明</small>` : ''}</div>
+    <div class="figs">
     <div>售出實收<strong>${money(s.income)}</strong><span class="dim">已售出 ${s.sold} 件</span></div>
     <div>售出損益<strong>${signed(s.gain)}</strong>${un(s.gainUnknown, '筆無法計算')}</div>
     <div>目前庫存成本<strong>${money(s.stock)}</strong>${un(s.stockUnknown, '件成本不明')}</div>
-    ${s.due ? `<div>已預訂待收款<strong>${money(s.due)}</strong></div>` : ''}</div>
+    ${s.due ? `<div class="due">已預訂待收款<strong>${money(s.due)}</strong></div>` : ''}</div>
     <p class="dim">支出含運費、代購費與交換差額。實收已扣手續費與運費。已預訂的售出要等收款後才計入。</p>
     <h3>各角色持有數</h3>${per.map(x => `<div class="bar"><span>${esc(x.c.name)}</span><i style="--c:${x.c.color};width:${x.n / max * 100}%"></i><span>${x.n} 件</span></div>`).join('') || '<p class="dim">登錄周邊後會顯示在這裡。</p>'}`;
 }

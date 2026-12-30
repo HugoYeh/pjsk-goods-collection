@@ -912,6 +912,14 @@ function render() {
   if (detailId && $('detail').open) openDetail(detailId);
 }
 $('empty').innerHTML = `<h2>還沒有收藏</h2><p class="lead">從圖鑑選一位角色，點你有的周邊就能登錄。登錄過的都會集中在這裡。</p><div class="acts"><a class="btn main" href="#home">選角色</a><a class="btn" href="#backup">從備份還原</a></div>`;
+// 深淺色：沒按過就跟著系統，按過就記住選擇
+const sysDark = matchMedia('(prefers-color-scheme:dark)'), isDark = () => (document.documentElement.dataset.theme || (sysDark.matches ? 'dark' : 'light')) === 'dark';
+function renderTheme() {
+  const d = isDark(), t = d ? '切換成淺色' : '切換成深色'; $('b-theme').classList.toggle('dark', d); $('b-theme').title = t; $('b-theme').setAttribute('aria-label', t);
+  document.querySelector('meta[name=theme-color]').content = d ? '#0d5a55' : '#33ccbb';
+}
+$('b-theme').onclick = () => { const t = isDark() ? 'light' : 'dark'; document.documentElement.dataset.theme = t; ls.set('theme', t); renderTheme(); };
+sysDark.addEventListener('change', renderTheme); renderTheme();
 $('b-new').onclick = () => openForm('item');
 $('q-way').innerHTML = opts(Object.entries(IN_WAYS), 'buy'); $('q-rate').value = ls.get('rate') || '';
 $('units').onclick = e => { const b = e.target.closest('[data-u]'); if (b) { unit = b.dataset.u; $('f-char').value = ''; shown = 120; render(); } };
